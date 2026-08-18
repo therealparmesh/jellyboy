@@ -1,0 +1,36 @@
+included:
+  - Sources
+  - Tests
+
+disabled_rules:
+  - implicit_optional_initialization
+  - opening_brace
+  - static_over_final_class
+  - trailing_comma
+
+cyclomatic_complexity:
+  warning: 15
+  error: 25
+
+file_length:
+  warning: 850
+  error: 1000
+
+function_body_length:
+  warning: 110
+  error: 150
+
+type_body_length:
+  warning: 350
+  error: 500
+
+line_length:
+  warning: 120
+  error: 120
+  ignores_comments: true
+  ignores_urls: true
+  excluded_lines_patterns:
+    - '^\s*#".*"#'
+
+identifier_name:
+  min_length: 2
