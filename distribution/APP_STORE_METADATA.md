@@ -5,8 +5,8 @@
 - App Store name: jellyboy
 - On-device name: jellyboy
 - Bundle ID: `com.parmesh.jellyboy`
-- Version: 1.0.0
-- Build: 7
+- Version: 1.0.1
+- Build: 8
 - Primary category: Entertainment
 - Subtitle: Media from your server
 
@@ -41,7 +41,7 @@ jellyboy is an independent project and is not affiliated with, endorsed by, or m
 
 ## What's new
 
-Initial TestFlight release.
+Refines the pixel lettering, makes the in-app jellyfish mark match the app icon, and keeps artwork grids correctly sized after returning to the app.
 
 ## Keywords
 

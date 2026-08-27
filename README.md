@@ -46,7 +46,7 @@ The interface behavior is measured from the English Pokémon Red/Blue game data,
 | Red     |              13 |                  4 | `7FFF`, `421F`, `1CF2`, `0000` |
 | Blue    |              11 |                 28 | `7FFF`, `7E8C`, `7C00`, `0000` |
 
-The pinned behavioral and palette references plus the implementation rules are recorded in [Design/GAME_REFERENCE.md](Design/GAME_REFERENCE.md). The font glyphs, frame pixels, and jellyfish sprite are original jellyboy constructions rather than copied game tiles. `script/generate_app_icons.swift` keeps the 16-by-16 icon map as its single source of truth and deterministically reproduces `Design/AppIcon.svg` plus every required opaque icon size in the exact Red palette.
+The pinned behavioral and palette references plus the implementation rules are recorded in [Design/GAME_REFERENCE.md](Design/GAME_REFERENCE.md). The font glyphs, frame pixels, and jellyfish mark are original jellyboy constructions rather than copied game tiles. `script/generate_app_icons.swift` keeps the 16-by-16 mark as its single source of truth and deterministically reproduces `Design/AppIcon.svg`, every required opaque app-icon size, and the identical black, pink, and white mark shown inside the app.
 
 ## Screenshots
 

@@ -232,49 +232,13 @@ struct PixelCursor: View {
     }
 }
 
-struct JellySprite: View {
-    @Environment(GameBoyTheme.self) private var theme
-
-    private let pixels = [
-        ".....AAAA.....",
-        "...AAAAAAAA...",
-        "..AAAAAAAAAA..",
-        ".AAIIIIIIIIAA.",
-        "AAIIIIIIIIIIAA",
-        "AAIIAIIIIAIIAA",
-        "AAIIIIIIIIIIAA",
-        "AAIAIIIIIIAIAA",
-        ".AAIIIIIIIIAA.",
-        "..AAA.AA.AAA..",
-        ".AAAA.AA.AAAA.",
-        ".AAA..AA..AAA.",
-    ]
-
+struct JellyboyMark: View {
     var body: some View {
-        Canvas(opaque: false, rendersAsynchronously: true) { context, size in
-            let columnCount = CGFloat(pixels[0].count)
-            let rowCount = CGFloat(pixels.count)
-            let unit = min(size.width / columnCount, size.height / rowCount)
-            let originX = (size.width - unit * columnCount) / 2
-            let originY = (size.height - unit * rowCount) / 2
-
-            for (row, line) in pixels.enumerated() {
-                for (column, value) in line.enumerated() where value != "." {
-                    let rect = CGRect(
-                        x: originX + CGFloat(column) * unit,
-                        y: originY + CGFloat(row) * unit,
-                        width: ceil(unit),
-                        height: ceil(unit)
-                    )
-                    context.fill(
-                        Path(rect),
-                        with: .color(value == "A" ? theme.accent : theme.paper)
-                    )
-                }
-            }
-        }
-        .aspectRatio(1, contentMode: .fit)
-        .accessibilityHidden(true)
+        Image("JellyboyMark")
+            .resizable()
+            .interpolation(.none)
+            .aspectRatio(1, contentMode: .fit)
+            .accessibilityHidden(true)
     }
 }
 
@@ -327,7 +291,7 @@ struct PixelStateView: View {
                     .font(.pixel(.title))
                     .accessibilityLabel("Loading")
             } else {
-                JellySprite().frame(width: 64, height: 64)
+                JellyboyMark().frame(width: 64, height: 64)
             }
             Text(title)
                 .font(.pixel(.headline))

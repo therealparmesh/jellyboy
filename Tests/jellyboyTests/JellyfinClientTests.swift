@@ -1,8 +1,32 @@
+import CoreText
 import XCTest
 
 @testable import jellyboy
 
 final class JellyfinClientTests: XCTestCase {
+    func testPixelFontCoversLettersNumbersAndInterfaceSymbols() {
+        PixelFontRegistration.register()
+        let font = CTFontCreateWithName("jellyboy pixel" as CFString, 16, nil)
+        XCTAssertEqual(CTFontCopyPostScriptName(font) as String, "jellyboy-pixel-regular")
+
+        var characters = Array(
+            "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789 ()[]:;é'-+?!.,▶▼×/…•−".utf16
+        )
+        var glyphs = [CGGlyph](repeating: 0, count: characters.count)
+        let coversEveryCharacter = CTFontGetGlyphsForCharacters(
+            font,
+            &characters,
+            &glyphs,
+            characters.count
+        )
+
+        XCTAssertTrue(coversEveryCharacter)
+        XCTAssertFalse(glyphs.contains(0))
+
+        let alphanumericCount = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789".count
+        XCTAssertEqual(Set(glyphs.prefix(alphanumericCount)).count, alphanumericCount)
+    }
+
     func testGameCompatibilityPalettesPreserveSameBoyRGB555Values() {
         XCTAssertEqual(
             GBCCompatibilityPalette.blue,

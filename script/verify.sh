@@ -26,25 +26,30 @@ if [[ "$generated_hashes_before" != "$generated_hashes_after" ]]; then
 fi
 
 icon_paths=(Resources/Assets.xcassets/AppIcon.appiconset/AppIcon-*.png)
-icon_source_before="$(shasum Design/AppIcon.svg)"
+mark_path="Resources/Assets.xcassets/JellyboyMark.imageset/JellyboyMark.png"
+icon_sources_before="$(shasum Design/AppIcon.svg "$mark_path")"
 icon_pixels_before="$(
   swift "$root/script/hash_image_pixels.swift" "${icon_paths[@]}" |
     shasum -a 256 |
     awk '{print $1}'
 )"
 "$root/script/generate_app_icons.swift"
-icon_source_after="$(shasum Design/AppIcon.svg)"
+icon_sources_after="$(shasum Design/AppIcon.svg "$mark_path")"
 icon_pixels_after="$(
   swift "$root/script/hash_image_pixels.swift" "${icon_paths[@]}" |
     shasum -a 256 |
     awk '{print $1}'
 )"
-if [[ "$icon_source_before" != "$icon_source_after" ]]; then
-  echo "Generated app icon source was stale. Regenerate and commit it." >&2
+if [[ "$icon_sources_before" != "$icon_sources_after" ]]; then
+  echo "Generated app icon artwork was stale. Regenerate and commit it." >&2
   exit 1
 fi
 if [[ "$icon_pixels_before" != "$icon_pixels_after" ]]; then
   echo "Generated app icons were stale. Regenerate and commit them." >&2
+  exit 1
+fi
+if ! cmp -s Resources/Assets.xcassets/AppIcon.appiconset/AppIcon-1024.png "$mark_path"; then
+  echo "The in-app mark must exactly match the 1024-pixel app icon." >&2
   exit 1
 fi
 

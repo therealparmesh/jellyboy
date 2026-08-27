@@ -201,8 +201,8 @@ struct PlayerView: View {
 
     private var demoPlayer: some View {
         VStack(spacing: 22) {
-            JellySprite()
-                .frame(width: 100, height: 100)
+            JellyboyMark()
+                .frame(width: 96, height: 96)
             Text("SAMPLE PLAYER")
                 .font(.pixel(.title))
             Text("SAMPLE MODE PREVIEWS THE PLAYER WITHOUT VIDEO.")

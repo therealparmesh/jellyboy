@@ -8,6 +8,9 @@ let repositoryRoot = URL(fileURLWithPath: CommandLine.arguments[0])
     .deletingLastPathComponent()
     .deletingLastPathComponent()
 let sourceURL = repositoryRoot.appendingPathComponent("Design/AppIcon.svg")
+let inAppMarkURL = repositoryRoot.appendingPathComponent(
+    "Resources/Assets.xcassets/JellyboyMark.imageset/JellyboyMark.png"
+)
 let iconSetURL = repositoryRoot.appendingPathComponent(
     "Resources/Assets.xcassets/AppIcon.appiconset",
     isDirectory: true
@@ -122,4 +125,7 @@ for size in sizes {
         to: iconSetURL.appendingPathComponent("AppIcon-\(size).png"),
         options: .atomic
     )
+    if size == 1024 {
+        try data.write(to: inAppMarkURL, options: .atomic)
+    }
 }

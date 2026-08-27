@@ -2,7 +2,7 @@
 
 ## What's new
 
-Build 7 keeps the library grid and selector menus inside compact screens after relaunching, preserves distinct server base paths in recent URLs, makes playback fallbacks keep their position, and prevents canceled downloads from changing replacement downloads.
+Build 8 gives every in-app jellyfish mark the app icon's exact black, pink, and white artwork. It verifies every letter, number, and interface symbol in the bundled pixel font, adds a native pixel `+` for the forward-skip control, and keeps real artwork inside the library grid after backgrounding or relaunching.
 
 ## What to test
 

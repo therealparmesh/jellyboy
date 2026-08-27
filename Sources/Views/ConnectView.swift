@@ -22,7 +22,7 @@ struct ConnectView: View {
             ScrollView {
                 VStack(spacing: 28) {
                     VStack(spacing: 12) {
-                        JellySprite()
+                        JellyboyMark()
                             .frame(width: 112, height: 112)
 
                         Text("jellyboy")

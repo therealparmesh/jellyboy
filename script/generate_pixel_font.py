@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import argparse
+import string
 import sys
 from pathlib import Path
 
@@ -94,6 +95,7 @@ PATTERNS: dict[str, tuple[str, ...]] = {
     "é": rows("..#../.#.../.###./#...#/#####/#..../.####"),
     "'": rows("#/#/././././."),
     "-": rows("...../...../...../#####/...../...../....."),
+    "+": rows("...../..#../..#../#####/..#../..#../....."),
     "?": rows(".###./#...#/....#/...#./..#../...../..#.."),
     "!": rows("#/#/#/#/#/./#"),
     ".": rows("././././././#"),
@@ -104,8 +106,14 @@ PATTERNS: dict[str, tuple[str, ...]] = {
     ",": rows("./././././#/#"),
 }
 
+REQUIRED_GLYPHS = set(string.ascii_letters + string.digits + "()[]:;é'-+?!.,▶▼×/")
+
 
 def validate_patterns() -> None:
+    missing_glyphs = REQUIRED_GLYPHS - PATTERNS.keys()
+    if missing_glyphs:
+        raise ValueError(f"missing required glyphs: {''.join(sorted(missing_glyphs))}")
+
     for character, pattern in PATTERNS.items():
         if len(pattern) != GRID_HEIGHT:
             raise ValueError(f"{character!r} must have {GRID_HEIGHT} rows")
@@ -165,10 +173,10 @@ def build_font(output: Path) -> None:
         {
             "familyName": "jellyboy pixel",
             "styleName": "Regular",
-            "uniqueFontIdentifier": "jellyboy-pixel-original-v2",
+            "uniqueFontIdentifier": "jellyboy-pixel-original-v3",
             "fullName": "jellyboy pixel Regular",
             "psName": "jellyboy-pixel-regular",
-            "version": "Version 1.1",
+            "version": "Version 1.2",
         }
     )
     builder.setupOS2(

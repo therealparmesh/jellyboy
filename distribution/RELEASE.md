@@ -13,7 +13,7 @@
 
 `MARKETING_VERSION` and `CURRENT_PROJECT_VERSION` are defined in `project.yml`. Increment the build number for every upload. Increment the marketing version for a user-visible release.
 
-Release from a clean `main`, commit the version change as `chore: prepare <version> build <build>`, and push it before upload.
+Release from a clean `main`, include version changes in the same conventional commit as the product change, and push it before upload. Use `chore: prepare release` only when no product change remains.
 
 ## Verify
 
@@ -23,7 +23,7 @@ Xcode 26 or later, XcodeGen 2.45 or later, SwiftLint 0.65 or later, and oxfmt 0.
 script/verify.sh
 ```
 
-The command regenerates the project, rejects stale generated files, checks Markdown and Swift formatting, runs strict SwiftLint, executes all macOS-hosted unit tests, and compiles the complete iOS Simulator target without signing. The app-icon generator uses a fixed 16-by-16 pixel map so rasterization is identical across runners; freshness compares decoded sRGB pixels and dimensions rather than PNG container bytes, which can vary between encoder revisions without changing the image.
+The command regenerates the project, rejects stale generated files, checks Markdown and Swift formatting, runs strict SwiftLint, executes all macOS-hosted unit tests, and compiles the complete iOS Simulator target without signing. The app-icon generator uses one fixed 16-by-16 pixel map for the app icons and identical in-app mark; freshness compares source artwork plus decoded sRGB icon pixels and dimensions rather than PNG container bytes, which can vary between encoder revisions without changing the image.
 
 ## Build a signed App Store archive
 
