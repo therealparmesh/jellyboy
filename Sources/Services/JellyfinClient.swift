@@ -2,7 +2,9 @@ import Foundation
 
 struct JellyfinClient {
     static let name = "jellyboy"
-    static let version = "1.0.0"
+    static var version: String {
+        Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "1.0"
+    }
 
     let baseURL: URL
     let accessToken: String?
@@ -55,6 +57,33 @@ struct JellyfinClient {
 
         guard let url = components.url else { throw JellyfinError.invalidServer }
         return url
+    }
+
+    func resolvedServerURL() async throws -> URL {
+        let request = try makeRequest(path: "System/Info/Public")
+        let (data, response) = try await response(for: request)
+        let server = try JSONDecoder().decode(PublicSystemInfo.self, from: data)
+        guard !server.id.isEmpty else { throw JellyfinError.invalidResponse }
+
+        guard let responseURL = response.url,
+            var components = URLComponents(url: responseURL, resolvingAgainstBaseURL: false)
+        else {
+            throw JellyfinError.invalidResponse
+        }
+
+        let endpointSuffix = "/System/Info/Public"
+        guard components.path.lowercased().hasSuffix(endpointSuffix.lowercased()) else {
+            throw JellyfinError.invalidResponse
+        }
+        components.path.removeLast(endpointSuffix.count)
+        while components.path.hasSuffix("/") {
+            components.path.removeLast()
+        }
+        components.query = nil
+        components.fragment = nil
+
+        guard let resolvedURL = components.url else { throw JellyfinError.invalidResponse }
+        return resolvedURL
     }
 
     func authenticate(username: String, password: String) async throws -> JellyfinSession {
@@ -129,6 +158,33 @@ struct JellyfinClient {
         return result.items
     }
 
+    func nextUp(seriesID: String, userID: String) async throws -> MediaItem? {
+        let request = try makeRequest(
+            path: "Shows/NextUp",
+            queryItems: [
+                URLQueryItem(name: "userId", value: userID),
+                URLQueryItem(name: "seriesId", value: seriesID),
+                URLQueryItem(name: "limit", value: "1"),
+                URLQueryItem(name: "fields", value: "Overview,MediaSources"),
+                URLQueryItem(name: "enableUserData", value: "true"),
+                URLQueryItem(name: "enableImages", value: "true"),
+                URLQueryItem(name: "enableImageTypes", value: "Primary"),
+                URLQueryItem(name: "imageTypeLimit", value: "1"),
+                URLQueryItem(name: "enableResumable", value: "true"),
+            ]
+        )
+        let result: ItemQueryResult = try await perform(request)
+        return result.items.first
+    }
+
+    func item(id: String, userID: String) async throws -> MediaItem {
+        let request = try makeRequest(
+            path: "Items/\(id)",
+            queryItems: [URLQueryItem(name: "userId", value: userID)]
+        )
+        return try await perform(request)
+    }
+
     func liveTVChannels(userID: String) async throws -> [MediaItem] {
         let request = try makeRequest(
             path: "LiveTv/Channels",
@@ -176,7 +232,6 @@ extension JellyfinClient {
         let negotiationBitrate = quality.maximumBitrate
         let body = PlaybackInfoRequest(
             userID: userID,
-            startTimeTicks: item.resumeTicks > 0 ? item.resumeTicks : nil,
             audioStreamIndex: audioStreamIndex,
             subtitleStreamIndex: subtitleStreamIndex,
             maxStreamingBitrate: negotiationBitrate,
@@ -204,7 +259,8 @@ extension JellyfinClient {
                         source: source,
                         engine: .vlc,
                         method: .directPlay,
-                        quality: quality
+                        quality: quality,
+                        playSessionID: response.playSessionID
                     )
                 }
 
@@ -222,7 +278,8 @@ extension JellyfinClient {
                         source: source,
                         engine: source.isNativeApplePlayback ? .native : .vlc,
                         method: .directPlay,
-                        quality: quality
+                        quality: quality,
+                        playSessionID: response.playSessionID
                     )
                 }
             }
@@ -238,7 +295,8 @@ extension JellyfinClient {
                     source: source,
                     engine: .native,
                     method: .directStream,
-                    quality: quality
+                    quality: quality,
+                    playSessionID: response.playSessionID
                 )
             }
         }
@@ -253,7 +311,8 @@ extension JellyfinClient {
                     source: source,
                     engine: .native,
                     method: .transcode,
-                    quality: quality
+                    quality: quality,
+                    playSessionID: response.playSessionID
                 )
             }
         }
@@ -407,6 +466,18 @@ extension JellyfinClient {
         try await performEmpty(request)
     }
 
+    func reportPlaybackStarted(_ report: PlaybackProgressReport) async throws {
+        try await sendPlaybackReport(report, path: "Sessions/Playing")
+    }
+
+    func reportPlaybackProgress(_ report: PlaybackProgressReport) async throws {
+        try await sendPlaybackReport(report, path: "Sessions/Playing/Progress")
+    }
+
+    func reportPlaybackStopped(_ report: PlaybackStopReport) async throws {
+        try await sendPlaybackReport(report, path: "Sessions/Playing/Stopped")
+    }
+
     func endpointURL(path: String, queryItems: [URLQueryItem] = []) -> URL? {
         var url = baseURL
         for component in path.split(separator: "/") {
@@ -499,7 +570,6 @@ extension JellyfinClient {
         let negotiationBitrate = quality.maximumBitrate
         let body = PlaybackInfoRequest(
             userID: userID,
-            startTimeTicks: nil,
             audioStreamIndex: audioStreamIndex,
             subtitleStreamIndex: subtitleStreamIndex,
             maxStreamingBitrate: negotiationBitrate,
@@ -644,6 +714,16 @@ extension JellyfinClient {
         }
     }
 
+    private func sendPlaybackReport<Report: Encodable>(
+        _ report: Report,
+        path: String
+    ) async throws {
+        var request = try makeRequest(path: path, method: "POST")
+        request.httpBody = try JSONEncoder().encode(report)
+        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        try await performEmpty(request)
+    }
+
     private func offlineSource(
         in response: PlaybackInfoResponse,
         for item: MediaItem,
@@ -715,6 +795,10 @@ extension JellyfinClient {
     }
 
     private func responseData(for request: URLRequest) async throws -> Data {
+        try await response(for: request).0
+    }
+
+    private func response(for request: URLRequest) async throws -> (Data, HTTPURLResponse) {
         do {
             let (data, response) = try await urlSession.data(for: request)
             guard let httpResponse = response as? HTTPURLResponse else {
@@ -726,7 +810,7 @@ extension JellyfinClient {
                     message: Self.serverMessage(from: data)
                 )
             }
-            return data
+            return (data, httpResponse)
         } catch let error as JellyfinError {
             throw error
         } catch let error as URLError {
@@ -744,53 +828,6 @@ extension JellyfinClient {
             return nil
         }
         return (object["Message"] as? String) ?? (object["message"] as? String)
-    }
-}
-
-private struct AuthenticationBody: Encodable {
-    let username: String
-    let password: String
-
-    enum CodingKeys: String, CodingKey {
-        case username = "Username"
-        case password = "Pw"
-    }
-}
-
-enum JellyfinError: LocalizedError {
-    case invalidServer
-    case invalidResponse
-    case noPlayableStream
-    case decoding
-    case http(status: Int, message: String?)
-    case network(URLError.Code)
-
-    var errorDescription: String? {
-        switch self {
-        case .invalidServer:
-            return "CHECK THE SERVER ADDRESS."
-        case .invalidResponse, .decoding:
-            return "THE SERVER SENT AN UNKNOWN RESPONSE."
-        case .noPlayableStream:
-            return "THIS TITLE HAS NO PLAYABLE STREAM."
-        case .http(let status, let message):
-            if status == 401 { return "CHECK THE USERNAME OR PASSWORD." }
-            if status == 403 { return "THIS ACCOUNT CAN'T OPEN THAT." }
-            return message?.uppercased() ?? "SERVER ERROR \(status)."
-        case .network(let code):
-            switch code {
-            case .cannotFindHost, .dnsLookupFailed:
-                return "CAN'T FIND THAT SERVER. CHECK THE ADDRESS OR DNS."
-            case .cannotConnectToHost:
-                return "THE SERVER REFUSED THE CONNECTION. CHECK ITS PORT."
-            case .timedOut:
-                return "THE SERVER TOOK TOO LONG TO ANSWER."
-            case .notConnectedToInternet, .networkConnectionLost:
-                return "CHECK THIS DEVICE'S NETWORK CONNECTION."
-            default:
-                return "CAN'T REACH THE SERVER."
-            }
-        }
     }
 }
 

@@ -9,7 +9,7 @@ struct MediaDetailView: View {
     @Environment(GameBoyTheme.self) private var theme
     @State private var playbackSelection: PlaybackSelection?
     @State private var downloadItem: MediaItem?
-    @State private var showsClearConfirmation = false
+    @State private var downloadToClear: OfflineDownload?
 
     var body: some View {
         ZStack {
@@ -36,12 +36,13 @@ struct MediaDetailView: View {
                         }
                     }
 
-                    if item.isSeries {
+                    if currentItem.isSeries {
                         EpisodeListView(
-                            series: item,
+                            series: currentItem,
                             store: store,
-                            onPlay: { playbackSelection = PlaybackSelection(item: $0) },
-                            onDownload: { downloadItem = $0 }
+                            onPlay: { playbackSelection = PlaybackSelection(item: $0, offlineDownload: $1) },
+                            onDownload: { downloadItem = $0 },
+                            onClearDownload: { downloadToClear = $0 }
                         )
                     }
                 }
@@ -50,7 +51,7 @@ struct MediaDetailView: View {
                 .frame(maxWidth: .infinity)
             }
         }
-        .navigationTitle(item.name.uppercased())
+        .navigationTitle(currentItem.name.uppercased())
         #if os(iOS)
             .navigationBarBackButtonHidden(true)
             .toolbar(.hidden, for: .navigationBar)
@@ -88,15 +89,13 @@ struct MediaDetailView: View {
             }
         #endif
         .overlay {
-            if showsClearConfirmation {
+            if let downloadToClear {
                 PixelConfirmationDialog(
                     title: "CLEAR THIS DOWNLOAD?",
                     message: "REMOVE THE DOWNLOAD FROM THIS DEVICE. THE SERVER COPY STAYS SAFE.",
                     actionTitle: "CLEAR",
-                    onConfirm: {
-                        if let localRecord { store.downloads.remove(localRecord) }
-                    },
-                    onDismiss: { showsClearConfirmation = false }
+                    onConfirm: { store.downloads.remove(downloadToClear) },
+                    onDismiss: { self.downloadToClear = nil }
                 )
             }
         }
@@ -109,10 +108,10 @@ struct MediaDetailView: View {
                     .buttonStyle(PixelCompactButtonStyle())
                     .accessibilityIdentifier("detail.back")
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(item.name.uppercased())
+                    Text(currentItem.name.uppercased())
                         .font(.pixel(.callout))
                         .lineLimit(1)
-                    Text(item.mediaKind)
+                    Text(currentItem.mediaKind)
                         .font(.pixel(.caption2))
                         .foregroundStyle(theme.secondaryInk)
                 }
@@ -125,8 +124,8 @@ struct MediaDetailView: View {
 
     private var poster: some View {
         PosterImage(
-            item: item,
-            request: isPresentingOffline ? nil : store.imageRequest(for: item, maxWidth: 700),
+            item: currentItem,
+            request: isPresentingOffline ? nil : store.imageRequest(for: currentItem, maxWidth: 700),
             localURL: isPresentingOffline ? localRecord.flatMap(store.downloads.posterURL) : nil
         )
         .aspectRatio(2 / 3, contentMode: .fit)
@@ -136,7 +135,7 @@ struct MediaDetailView: View {
     private var facts: some View {
         VStack(alignment: .leading, spacing: 16) {
             VStack(alignment: .leading, spacing: 6) {
-                Text(item.name.uppercased())
+                Text(currentItem.name.uppercased())
                     .font(.pixel(.title))
                     .foregroundStyle(theme.ink)
 
@@ -145,27 +144,42 @@ struct MediaDetailView: View {
                     .foregroundStyle(theme.secondaryInk)
             }
 
-            if !item.isSeries {
-                Button {
-                    play(isPresentingOffline ? localRecord : nil)
-                } label: {
-                    HStack {
-                        PixelCursor(isVisible: true)
-                        Text(playButtonTitle)
+            if !currentItem.isSeries {
+                HStack(spacing: 8) {
+                    Button {
+                        play(isPresentingOffline ? localRecord : nil)
+                    } label: {
+                        HStack {
+                            PixelCursor(isVisible: true)
+                            Text(playButtonTitle)
+                        }
+                    }
+                    .buttonStyle(PixelButtonStyle())
+
+                    if !store.isDemo, !currentItem.isLiveChannel {
+                        DownloadActionMenu(
+                            item: currentItem,
+                            store: store,
+                            onDownload: { downloadItem = currentItem },
+                            onPlayOffline: { play($0) },
+                            onClear: { downloadToClear = $0 }
+                        )
                     }
                 }
-                .buttonStyle(PixelButtonStyle())
 
-                downloadActions
+                downloadStatus
             }
 
             VStack(alignment: .leading, spacing: 10) {
                 Text("ABOUT")
                     .font(.pixel(.caption))
-                Text((item.overview?.isEmpty == false ? item.overview : nil) ?? "NO DESCRIPTION AVAILABLE.")
-                    .font(.pixel(.callout))
-                    .lineSpacing(5)
-                    .fixedSize(horizontal: false, vertical: true)
+                Text(
+                    (currentItem.overview?.isEmpty == false ? currentItem.overview : nil)
+                        ?? "NO DESCRIPTION AVAILABLE."
+                )
+                .font(.pixel(.callout))
+                .lineSpacing(5)
+                .fixedSize(horizontal: false, vertical: true)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .foregroundStyle(theme.ink)
@@ -174,65 +188,35 @@ struct MediaDetailView: View {
     }
 
     private var metadataLine: String {
-        var parts = [item.mediaKind]
-        if let year = item.productionYear { parts.append(String(year)) }
-        if let duration = item.durationText { parts.append(duration) }
-        if let rating = item.communityRating { parts.append(String(format: "R %.1f", rating)) }
+        var parts = [currentItem.mediaKind]
+        if let year = currentItem.productionYear { parts.append(String(year)) }
+        if let duration = currentItem.durationText { parts.append(duration) }
+        if let rating = currentItem.communityRating { parts.append(String(format: "R %.1f", rating)) }
         return parts.joined(separator: " // ")
     }
 
     private var playButtonTitle: String {
         if isPresentingOffline { return "PLAY OFFLINE" }
-        if item.resumeTicks > 0 { return "RESUME" }
-        if item.isAudio { return "LISTEN" }
-        if item.isLiveChannel { return "WATCH LIVE" }
+        if currentItem.resumeTicks > 0 { return "RESUME" }
+        if currentItem.isAudio { return "LISTEN" }
+        if currentItem.isLiveChannel { return "WATCH LIVE" }
         return "WATCH"
     }
 
     @ViewBuilder
-    private var downloadActions: some View {
-        if !store.isDemo, !item.isLiveChannel {
-            if let phase = store.downloads.phase(for: item.id) {
-                switch phase {
-                case .preparing, .downloading:
-                    Text(phase.title)
-                        .font(.pixel(.caption2))
-                        .foregroundStyle(theme.ink)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .pixelPanel(padding: 10)
-                    Button("CANCEL DOWNLOAD") {
-                        store.downloads.cancel(itemID: item.id)
-                    }
-                    .buttonStyle(PixelOutlineButtonStyle())
-
-                case .failed(let message):
-                    Text(message)
-                        .font(.pixel(.caption2))
-                        .foregroundStyle(theme.ink)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .pixelPanel(padding: 10)
-                    Button(phase.title) { downloadItem = item }
-                        .buttonStyle(PixelOutlineButtonStyle())
-                }
-            } else if let localRecord {
-                if !isPresentingOffline {
-                    Button("PLAY OFFLINE") { play(localRecord) }
-                        .buttonStyle(PixelOutlineButtonStyle())
-                }
-
-                Text(offlineSummary(for: localRecord))
-                    .font(.pixel(.caption2))
-                    .foregroundStyle(theme.ink)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .pixelPanel(padding: 10)
-
-                Button("CLEAR DOWNLOAD") { showsClearConfirmation = true }
-                    .buttonStyle(PixelOutlineButtonStyle())
-            } else {
-                Button("DOWNLOAD...") { downloadItem = item }
-                    .buttonStyle(PixelOutlineButtonStyle())
-                    .accessibilityIdentifier("detail.download")
-            }
+    private var downloadStatus: some View {
+        if let phase = store.downloads.phase(for: item.id) {
+            Text(phase.title)
+                .font(.pixel(.caption2))
+                .foregroundStyle(theme.ink)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .pixelPanel(padding: 10)
+        } else if let localRecord {
+            Text(offlineSummary(for: localRecord))
+                .font(.pixel(.caption2))
+                .foregroundStyle(theme.ink)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .pixelPanel(padding: 10)
         }
     }
 
@@ -248,12 +232,16 @@ struct MediaDetailView: View {
     }
 
     private func play(_ offlineDownload: OfflineDownload?) {
-        playbackSelection = PlaybackSelection(item: item, offlineDownload: offlineDownload)
+        playbackSelection = PlaybackSelection(item: currentItem, offlineDownload: offlineDownload)
     }
 
     private func offlineSummary(for download: OfflineDownload) -> String {
         "QUALITY \(download.quality.title) // AUDIO \(download.audioTitle) // "
             + "SUBTITLES \(download.subtitleTitle) // \(download.sizeText)"
+    }
+
+    private var currentItem: MediaItem {
+        store.currentItem(for: item)
     }
 
 }

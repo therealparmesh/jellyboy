@@ -1,5 +1,23 @@
 import Foundation
 
+struct PublicSystemInfo: Decodable {
+    let id: String
+
+    enum CodingKeys: String, CodingKey {
+        case id = "Id"
+    }
+}
+
+struct AuthenticationBody: Encodable {
+    let username: String
+    let password: String
+
+    enum CodingKeys: String, CodingKey {
+        case username = "Username"
+        case password = "Pw"
+    }
+}
+
 struct JellyfinSession: Codable, Hashable, Identifiable {
     let serverURL: String
     let userID: String

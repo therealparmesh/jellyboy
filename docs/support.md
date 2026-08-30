@@ -4,7 +4,7 @@ title: jellyboy Support
 
 # jellyboy support
 
-_Last updated: August 17, 2026_
+_Last updated: August 30, 2026_
 
 ## Contact
 
@@ -16,7 +16,7 @@ See the [privacy policy](privacy) for details about local data and network reque
 
 ## Connection
 
-Enter the complete address of your Jellyfin server, including its port or path when required. jellyboy adds `http://` to a local address without a scheme. Use HTTPS whenever the connection leaves a trusted home network.
+Enter the complete address of your Jellyfin server, including its port or path when required. jellyboy adds `http://` when an address has no scheme, validates the server, and follows ordinary redirects. Use HTTPS whenever the connection leaves a trusted network.
 
 If sign-in fails, confirm the same address, username, and password work in a browser. Check the server's reverse-proxy and local-network settings. Settings → Change Server returns to the connection screen and retains up to three recent server addresses without saving credentials in that history.
 
@@ -28,6 +28,8 @@ The library picker uses the names and order configured for the signed-in Jellyfi
 
 Maximum quality first asks Jellyfin for a direct source with Swiftfin's 360 Mbps ceiling. jellyboy uses Apple's player for compatible media and VLCKit for additional formats. If local playback fails, it asks Jellyfin for a remux or transcode. Lower quality limits intentionally allow server transcoding.
 
+jellyboy reports online playback progress to the selected server. Reopening a partially watched movie or episode resumes from Jellyfin's saved position, and series pages show the server's current Next Up episode.
+
 Live TV availability and guide data depend on the selected server. jellyboy supports channel playback but does not currently include guide, recording, or DVR controls.
 
 For AirPlay video, choose media that uses the AV engine. VLC-only media may need Jellyfin conversion before an AirPlay destination can play it. Background audio and system media controls are available after playback starts.
@@ -38,7 +40,7 @@ Audio, subtitle, speed, and quality selectors appear in the player when options 
 
 ## Downloads
 
-Choose quality, audio, and subtitles before downloading. Maximum quality copies or remuxes when possible; a lower bitrate may ask the server to transcode. Open Offline to remove one item or clear all downloaded media.
+Use the options menu on a movie or episode to choose download quality, audio, and subtitles. Maximum quality copies or remuxes when possible; a lower bitrate may ask the server to transcode. The same menu can play, replace, or remove one download; open Offline to clear all downloaded media.
 
 Downloads run while jellyboy remains active. Background download continuation and Live TV downloads are not currently supported.
 

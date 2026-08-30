@@ -4,14 +4,15 @@ struct EpisodeListView: View {
     private enum EpisodeLoadState {
         case idle
         case loading
-        case loaded([MediaItem])
+        case loaded(episodes: [MediaItem], nextUp: MediaItem?)
         case failed(String)
     }
 
     let series: MediaItem
     let store: AppStore
-    let onPlay: (MediaItem) -> Void
+    let onPlay: (MediaItem, OfflineDownload?) -> Void
     let onDownload: (MediaItem) -> Void
+    let onClearDownload: (OfflineDownload) -> Void
 
     @Environment(GameBoyTheme.self) private var theme
     @State private var state: EpisodeLoadState = .idle
@@ -24,7 +25,7 @@ struct EpisodeListView: View {
 
             content
         }
-        .task(id: series.id) { await loadEpisodes() }
+        .task(id: "\(series.id)-\(store.playbackRevision)") { await loadEpisodes() }
     }
 
     @ViewBuilder
@@ -53,7 +54,7 @@ struct EpisodeListView: View {
             .frame(maxWidth: .infinity)
             .pixelPanel()
 
-        case .loaded(let episodes):
+        case .loaded(let episodes, let nextUp):
             if episodes.isEmpty {
                 Text("NO EPISODES FOUND.")
                     .font(.pixel(.caption))
@@ -61,25 +62,43 @@ struct EpisodeListView: View {
                     .frame(maxWidth: .infinity)
                     .pixelPanel()
             } else {
-                LazyVStack(spacing: 14) {
+                LazyVStack(alignment: .leading, spacing: 14) {
+                    if let nextUp {
+                        Text("NEXT UP")
+                            .font(.pixel(.headline))
+                            .foregroundStyle(theme.ink)
+                        episodeEntry(nextUp)
+                        Text("ALL EPISODES")
+                            .font(.pixel(.headline))
+                            .foregroundStyle(theme.ink)
+                            .padding(.top, 2)
+                    }
                     ForEach(episodes) { episode in
-                        HStack(spacing: 8) {
-                            Button {
-                                onPlay(episode)
-                            } label: {
-                                EpisodeRow(episode: episode)
-                            }
-                            .buttonStyle(.plain)
-                            .frame(maxWidth: .infinity, alignment: .leading)
-
-                            if !store.isDemo {
-                                Button("SAVE") { onDownload(episode) }
-                                    .buttonStyle(PixelOutlineButtonStyle(fillsWidth: false))
-                                    .accessibilityLabel("Download \(episode.name)")
-                            }
-                        }
+                        episodeEntry(episode)
                     }
                 }
+            }
+        }
+    }
+
+    private func episodeEntry(_ episode: MediaItem) -> some View {
+        HStack(spacing: 8) {
+            Button {
+                onPlay(episode, nil)
+            } label: {
+                EpisodeRow(episode: episode)
+            }
+            .buttonStyle(.plain)
+            .frame(maxWidth: .infinity, alignment: .leading)
+
+            if !store.isDemo {
+                DownloadActionMenu(
+                    item: episode,
+                    store: store,
+                    onDownload: { onDownload(episode) },
+                    onPlayOffline: { onPlay(episode, $0) },
+                    onClear: onClearDownload
+                )
             }
         }
     }
@@ -87,9 +106,12 @@ struct EpisodeListView: View {
     private func loadEpisodes() async {
         state = .loading
         do {
-            let episodes = try await store.episodes(for: series)
+            async let episodesRequest = store.episodes(for: series)
+            async let nextUpRequest = try? store.nextUp(for: series)
+            let episodes = try await episodesRequest
+            let nextUp = await nextUpRequest
             guard !Task.isCancelled else { return }
-            state = .loaded(episodes)
+            state = .loaded(episodes: episodes, nextUp: nextUp)
         } catch is CancellationError {
             return
         } catch {

@@ -45,6 +45,7 @@ struct ConnectView: View {
                             prompt: Text("JELLYFIN USERNAME").foregroundStyle(theme.mid)
                         )
                         .focused($focusedField, equals: .username)
+                        .accessibilityIdentifier("connect.username")
                         .submitLabel(.next)
                         .onSubmit { focusedField = .password }
                         .pixelField()
@@ -56,6 +57,7 @@ struct ConnectView: View {
                             prompt: Text("OPTIONAL").foregroundStyle(theme.mid)
                         )
                         .focused($focusedField, equals: .password)
+                        .accessibilityIdentifier("connect.password")
                         .submitLabel(.go)
                         .onSubmit(connect)
                         .pixelField()
@@ -80,6 +82,7 @@ struct ConnectView: View {
                             }
                         }
                         .buttonStyle(PixelButtonStyle())
+                        .accessibilityIdentifier("connect.submit")
                         .disabled(
                             server.trimmingCharacters(in: .whitespaces).isEmpty
                                 || username.trimmingCharacters(in: .whitespaces).isEmpty || store.isConnecting)
@@ -175,6 +178,7 @@ struct ConnectView: View {
             prompt: Text("192.168.1.2:8096").foregroundStyle(theme.mid)
         )
         .focused($focusedField, equals: .server)
+        .accessibilityIdentifier("connect.server")
         #if os(iOS)
             .textInputAutocapitalization(.never)
             .keyboardType(.URL)

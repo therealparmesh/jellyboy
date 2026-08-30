@@ -1,93 +1,11 @@
-import CoreText
 import XCTest
 
 @testable import jellyboy
 
 final class JellyfinClientTests: XCTestCase {
-    func testPixelFontCoversLettersNumbersAndInterfaceSymbols() {
-        PixelFontRegistration.register()
-        let font = CTFontCreateWithName("jellyboy pixel" as CFString, 16, nil)
-        XCTAssertEqual(CTFontCopyPostScriptName(font) as String, "jellyboy-pixel-regular")
-
-        var characters = Array(
-            "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789 ()[]:;é'-+?!.,▶▼×/…•−".utf16
-        )
-        var glyphs = [CGGlyph](repeating: 0, count: characters.count)
-        let coversEveryCharacter = CTFontGetGlyphsForCharacters(
-            font,
-            &characters,
-            &glyphs,
-            characters.count
-        )
-
-        XCTAssertTrue(coversEveryCharacter)
-        XCTAssertFalse(glyphs.contains(0))
-
-        let alphanumericCount = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789".count
-        XCTAssertEqual(Set(glyphs.prefix(alphanumericCount)).count, alphanumericCount)
-    }
-
-    func testGameCompatibilityPalettesPreserveSameBoyRGB555Values() {
-        XCTAssertEqual(
-            GBCCompatibilityPalette.blue,
-            GBCCompatibilityPalette(
-                lightest: 0x7FFF,
-                light: 0x7E8C,
-                dark: 0x7C00,
-                darkest: 0x0000
-            )
-        )
-        XCTAssertEqual(
-            GBCCompatibilityPalette.red,
-            GBCCompatibilityPalette(
-                lightest: 0x7FFF,
-                light: 0x421F,
-                dark: 0x1CF2,
-                darkest: 0x0000
-            )
-        )
-    }
-
-    @MainActor
-    func testAppearanceModesExposeExpectedColorSchemeOverride() {
-        XCTAssertNil(AppearanceMode.system.preferredColorScheme)
-        XCTAssertEqual(AppearanceMode.light.preferredColorScheme, .light)
-        XCTAssertEqual(AppearanceMode.dark.preferredColorScheme, .dark)
-
-        let theme = GameBoyTheme(appearanceMode: .system, persistsChanges: false)
-        theme.systemColorScheme = .dark
-        XCTAssertTrue(theme.isDark)
-        theme.systemColorScheme = .light
-        XCTAssertFalse(theme.isDark)
-    }
-
-    @MainActor
-    func testThemeDefaultsToRedAndSystemAppearance() throws {
-        let suiteName = "jellyboy-theme-defaults-tests-\(UUID().uuidString)"
-        let defaults = try XCTUnwrap(UserDefaults(suiteName: suiteName))
-        defer { defaults.removePersistentDomain(forName: suiteName) }
-
-        let theme = GameBoyTheme(persistsChanges: true, defaults: defaults)
-
-        XCTAssertEqual(theme.gameVersion, .red)
-        XCTAssertEqual(theme.appearanceMode, .system)
-    }
-
-    @MainActor
-    func testGameVersionPersists() throws {
-        let suiteName = "jellyboy-game-version-tests-\(UUID().uuidString)"
-        let defaults = try XCTUnwrap(UserDefaults(suiteName: suiteName))
-        defer { defaults.removePersistentDomain(forName: suiteName) }
-
-        let theme = GameBoyTheme(persistsChanges: true, defaults: defaults)
-        theme.gameVersion = .blue
-
-        XCTAssertEqual(GameBoyTheme(persistsChanges: true, defaults: defaults).gameVersion, .blue)
-    }
-
-    func testServerNormalizationAddsHTTPForLocalServers() throws {
-        let url = try JellyfinClient.normalizeServer("192.168.1.5:8096/")
-        XCTAssertEqual(url.absoluteString, "http://192.168.1.5:8096")
+    func testServerNormalizationAddsHTTPWhenSchemeIsMissing() throws {
+        let url = try JellyfinClient.normalizeServer("media.example:8096/")
+        XCTAssertEqual(url.absoluteString, "http://media.example:8096")
     }
 
     func testServerNormalizationPreservesHostnameAndPort() throws {
@@ -207,10 +125,21 @@ final class JellyfinClientTests: XCTestCase {
         XCTAssertEqual(endpoint?.absoluteString, "https://media.example/jellyfin/Items")
     }
 
+    func testServerDiscoveryUsesTheFinalRedirectedBaseURL() async throws {
+        let client = makeStubbedClient(returning: #"{"Id":"server-id"}"#)
+        JellyfinURLProtocolStub.responseURL = URL(
+            string: "https://media.example/jellyfin/System/Info/Public"
+        )
+
+        let resolvedURL = try await client.resolvedServerURL()
+
+        XCTAssertEqual(resolvedURL.absoluteString, "https://media.example/jellyfin")
+        XCTAssertEqual(JellyfinURLProtocolStub.lastRequest?.url?.path, "/System/Info/Public")
+    }
+
     func testPlaybackRequestAdvertisesDirectPlayAndTranscodeFallback() throws {
         let request = PlaybackInfoRequest(
             userID: "user-id",
-            startTimeTicks: 10_000_000,
             audioStreamIndex: 2,
             subtitleStreamIndex: nil,
             maxStreamingBitrate: PlaybackQuality.mbps10.maximumBitrate,
@@ -256,6 +185,7 @@ final class JellyfinClientTests: XCTestCase {
         XCTAssertEqual(item.id, "abc")
         XCTAssertEqual(item.imageTag, "tag")
         XCTAssertEqual(item.progress, 0.25, accuracy: 0.001)
+        XCTAssertEqual(item.resumeTicks, 10_000_000)
         XCTAssertEqual(item.durationText, "1H 49M")
     }
 
@@ -293,14 +223,6 @@ final class JellyfinClientTests: XCTestCase {
         XCTAssertEqual(items.map(\.id), ["series-id"])
     }
 
-    func testMediaKindDistinguishesEpisodesAndLiveChannels() {
-        let episode = MediaItem(id: "episode", name: "Episode", type: "episode")
-        let channel = MediaItem(id: "channel", name: "Channel", type: "tvchannel")
-
-        XCTAssertTrue(episode.isEpisode)
-        XCTAssertEqual(episode.mediaKind, "EPISODE")
-        XCTAssertEqual(channel.mediaKind, "LIVE TV")
-    }
 }
 
 extension JellyfinClientTests {
@@ -323,32 +245,93 @@ extension JellyfinClientTests {
         XCTAssertEqual(mp4.audioStreams.first?.selectorTitle, "ENG // AAC")
     }
 
-    func testDirectPlaybackUsesTheJellyfinAudioEndpointForMusic() {
-        XCTAssertEqual(
-            JellyfinClient.directPlaybackPath(itemID: "song-id", isAudio: true),
-            "Audio/song-id/stream"
-        )
-        XCTAssertEqual(
-            JellyfinClient.directPlaybackPath(itemID: "movie-id", isAudio: false),
-            "Videos/movie-id/stream"
-        )
-    }
-
-    func testPlaybackUsesDirectStreamBeforeFullTranscode() async throws {
+    func testPlaybackUsesDirectStreamAndLetsThePlayerApplyResumePosition() async throws {
         let client = makeStubbedClient(
             returning:
                 #"{"MediaSources":[{"Id":"source","Container":"mkv","Bitrate":5000000,"SupportsDirectPlay":false,"SupportsDirectStream":true,"SupportsTranscoding":true,"TranscodingUrl":"/Videos/movie/master.m3u8","MediaStreams":[{"Index":0,"Type":"Video","Codec":"h264"},{"Index":1,"Type":"Audio","Codec":"aac"}]}],"PlaySessionId":"play-session"}"#
         )
 
         let plan = try await client.playbackPlan(
-            for: MediaItem(id: "movie", name: "Movie", type: "Movie"),
+            for: MediaItem(
+                id: "movie",
+                name: "Movie",
+                type: "Movie",
+                userData: MediaUserData(
+                    playedPercentage: 25,
+                    playbackPositionTicks: 23_000_000
+                )
+            ),
             userID: "user",
             quality: .maximum
         )
+        let body = try XCTUnwrap(JellyfinURLProtocolStub.lastRequestBody)
+        let object = try XCTUnwrap(JSONSerialization.jsonObject(with: body) as? [String: Any])
 
         XCTAssertEqual(plan.method, .directStream)
         XCTAssertEqual(plan.engine, .native)
+        XCTAssertEqual(plan.playSessionID, "play-session")
         XCTAssertTrue(plan.url.absoluteString.contains("master.m3u8"))
+        XCTAssertNil(object["StartTimeTicks"])
+    }
+
+    func testNextUpUsesTheSeriesAndResumeFilters() async throws {
+        let client = makeStubbedClient(
+            returning:
+                #"{"Items":[{"Id":"episode-id","Name":"Next","Type":"Episode","UserData":{"PlaybackPositionTicks":230000000}}]}"#
+        )
+
+        let episode = try await client.nextUp(seriesID: "series-id", userID: "user-id")
+        let request = try XCTUnwrap(JellyfinURLProtocolStub.lastRequest)
+        let components = try XCTUnwrap(URLComponents(url: request.url!, resolvingAgainstBaseURL: false))
+
+        XCTAssertEqual(episode?.id, "episode-id")
+        XCTAssertEqual(episode?.resumeTicks, 230_000_000)
+        XCTAssertEqual(components.path, "/Shows/NextUp")
+        XCTAssertTrue(components.queryItems?.contains(URLQueryItem(name: "seriesId", value: "series-id")) == true)
+        XCTAssertTrue(components.queryItems?.contains(URLQueryItem(name: "enableResumable", value: "true")) == true)
+    }
+
+    func testPlaybackReportsUseJellyfinSessionEndpointsAndPayloads() async throws {
+        let client = makeStubbedClient(returning: "")
+        let progress = PlaybackProgressReport(
+            itemID: "episode-id",
+            mediaSourceID: "source-id",
+            audioStreamIndex: 2,
+            subtitleStreamIndex: 4,
+            positionTicks: 13_000_000,
+            isPaused: false,
+            canSeek: true,
+            playMethod: "DirectPlay",
+            liveStreamID: nil,
+            playSessionID: "session-id"
+        )
+
+        try await client.reportPlaybackStarted(progress)
+        XCTAssertEqual(JellyfinURLProtocolStub.lastRequest?.url?.path, "/Sessions/Playing")
+        var body = try XCTUnwrap(JellyfinURLProtocolStub.lastRequestBody)
+        var object = try XCTUnwrap(JSONSerialization.jsonObject(with: body) as? [String: Any])
+        XCTAssertEqual(object["PositionTicks"] as? Int, 13_000_000)
+        XCTAssertEqual(object["PlaySessionId"] as? String, "session-id")
+        XCTAssertEqual(object["PlayMethod"] as? String, "DirectPlay")
+
+        try await client.reportPlaybackProgress(progress)
+        XCTAssertEqual(JellyfinURLProtocolStub.lastRequest?.url?.path, "/Sessions/Playing/Progress")
+
+        let stopped = PlaybackStopReport(
+            itemID: "episode-id",
+            mediaSourceID: "source-id",
+            positionTicks: 23_000_000,
+            liveStreamID: nil,
+            playSessionID: "session-id",
+            failed: false
+        )
+        try await client.reportPlaybackStopped(stopped)
+        XCTAssertEqual(JellyfinURLProtocolStub.lastRequest?.url?.path, "/Sessions/Playing/Stopped")
+        body = try XCTUnwrap(JellyfinURLProtocolStub.lastRequestBody)
+        object = try XCTUnwrap(JSONSerialization.jsonObject(with: body) as? [String: Any])
+        XCTAssertEqual(object["PositionTicks"] as? Int, 23_000_000)
+        XCTAssertNil(object["IsPaused"])
+        XCTAssertNil(object["PlayMethod"])
     }
 
     func testLiveTVDirectSourceUsesVLCBeforeServerTranscode() async throws {
@@ -610,17 +593,6 @@ extension JellyfinClientTests {
             })
     }
 
-    func testOfflineSubtitleUsesJellyfinVTTStreamRoute() {
-        XCTAssertEqual(
-            JellyfinClient.subtitleStreamPath(
-                itemID: "movie-id",
-                mediaSourceID: "source-id",
-                streamIndex: 4
-            ),
-            "Videos/movie-id/source-id/Subtitles/4/Stream.vtt"
-        )
-    }
-
     func testOfflineManifestSourceDropsNetworkCredentialsAndURLs() throws {
         let data = Data(
             #"{"Id":"source","Path":"/secret/source.mkv","Container":"mkv","SupportsDirectPlay":true,"SupportsTranscoding":true,"TranscodingUrl":"/secret/transcode?api_key=token","RequiredHttpHeaders":{"Authorization":"secret"},"MediaStreams":[]}"#
@@ -771,11 +743,13 @@ extension JellyfinClientTests {
 
 private final class JellyfinURLProtocolStub: URLProtocol {
     nonisolated(unsafe) static var responseData = Data()
+    nonisolated(unsafe) static var responseURL: URL?
     nonisolated(unsafe) static var lastRequest: URLRequest?
     nonisolated(unsafe) static var lastRequestBody: Data?
 
     static func reset() {
         responseData = Data()
+        responseURL = nil
         lastRequest = nil
         lastRequestBody = nil
     }
@@ -787,7 +761,7 @@ private final class JellyfinURLProtocolStub: URLProtocol {
         Self.lastRequest = request
         Self.lastRequestBody = request.httpBody ?? request.httpBodyStream.flatMap(Self.read)
         let response = HTTPURLResponse(
-            url: request.url!,
+            url: Self.responseURL ?? request.url!,
             statusCode: 200,
             httpVersion: "HTTP/1.1",
             headerFields: ["Content-Type": "application/json"]

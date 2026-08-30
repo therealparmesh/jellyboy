@@ -25,29 +25,31 @@ script/verify.sh
 
 The command regenerates the project, rejects stale generated files, checks Markdown and Swift formatting, runs strict SwiftLint, executes all macOS-hosted unit tests, and compiles the complete iOS Simulator target without signing. The app-icon generator uses one fixed 16-by-16 pixel map for the app icons and identical in-app mark; freshness compares source artwork plus decoded sRGB icon pixels and dimensions rather than PNG container bytes, which can vary between encoder revisions without changing the image.
 
-## Build a signed App Store archive
+## Build signed App Store archives
 
 Development builds use automatic signing with team `7654L3CX5L`. The release script overrides that setting with the dedicated distribution certificate and provisioning profile described below.
 
 ```sh
 script/release_ios.sh build
+script/release_macos.sh build
 ```
 
-This runs the complete verifier, creates `dist/ios/jellyboy.xcarchive`, and exports `dist/ios/export/jellyboy.ipa` using `AppStoreExportOptions.plist`.
+Each command runs the complete verifier. The iOS command creates `dist/ios/jellyboy.xcarchive` and exports `dist/ios/export/jellyboy.ipa`. The macOS command creates `dist/macos/jellyboy.xcarchive` and exports a signed installer package under `dist/macos/export/`.
 
 ## Validate and upload
 
-The upload mode refuses a dirty working tree, rebuilds the release, validates the IPA, and uploads it to App Store Connect:
+The upload modes refuse a dirty working tree, rebuild the release, validate the artifact, and upload it to App Store Connect:
 
 ```sh
 script/release_ios.sh upload
+script/release_macos.sh upload
 ```
 
-The archive uses the explicit `jellyboy App Store` provisioning profile and a dedicated Apple Distribution certificate so the CLI does not depend on an unlocked login keychain. Signing files stay outside the repository in `~/.appstoreconnect/signing/jellyboy/`; override that directory with `JELLYBOY_SIGNING_DIR`.
+The iOS archive uses the explicit `jellyboy App Store` profile. The macOS archive uses the `jellyboy Mac App Store` profile, the same Apple Distribution identity, and a Mac Installer Distribution identity. The macOS target is sandboxed with outbound network-client access. Signing files stay outside the repository in `~/.appstoreconnect/signing/jellyboy/`; override that directory with `JELLYBOY_SIGNING_DIR`.
 
 Uploads use App Store Connect key ID `DC6F5JMNM3`, issuer `19bebb70-4123-40d3-9379-1476fcc51b60`, and private key path `~/.appstoreconnect/private_keys/AuthKey_DC6F5JMNM3.p8` by default. The key ID and issuer are not secrets; the `.p8` private key must remain outside the repository. Override with `APP_STORE_CONNECT_KEY_ID`, `APP_STORE_CONNECT_ISSUER_ID`, or `API_PRIVATE_KEYS_DIR`.
 
-The upload creates a processed build in App Store Connect. Assign it to internal or external TestFlight testers there, complete beta review when required, and later attach the approved build to an App Store version. The CLI intentionally does not submit a version for review or release it automatically.
+After processing, use the App Store Connect API to attach each build to its matching iOS or macOS version, update the version metadata and platform screenshots, add each platform version to its own review submission, and submit it. App versions are submitted separately per platform. Keep App Review credentials only in App Store Connect's private Review Information.
 
 ## Submission checklist
 
@@ -58,6 +60,7 @@ The upload creates a processed build in App Store Connect. Assign it to internal
 - Local HTTP warning, remote HTTPS, reverse-proxy base paths, invalid credentials, expired tokens, and server unavailability
 - VoiceOver, large text, portrait, landscape, light, dark, system, Red, and Blue themes
 - Submission-safe fictional screenshots and working public support/privacy URLs
+- At least one 16:10 Mac screenshot at an accepted App Store size, plus current 6.9-inch iPhone and 13-inch iPad screenshots
 - Privacy manifest, App Privacy response, VLCKit notices, and asset/content rights clearance
 - No committed keys, reviewer credentials, personal server addresses, tokens, archives, or IPA files
 

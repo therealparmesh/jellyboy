@@ -16,13 +16,15 @@ Sample mode uses fictional local metadata and previews the player without stream
 
 ## Network and local servers
 
-The app accepts a server address chosen by the user. It supports HTTPS and also plain HTTP because many personal Jellyfin servers are available only on a trusted local network. The connection screen and Settings warn users to use HTTPS outside their home network. Local-network permission is used only to reach the server selected by the user.
+The app accepts a server address chosen by the user. It supports HTTPS and also plain HTTP because personal Jellyfin servers may be available only over HTTP, so App Transport Security allows arbitrary user-selected HTTP loads. The connection screen and Settings warn users to use HTTPS outside a trusted network. Local-network permission is used only when the selected server is on the local network; the macOS sandbox permits outbound client connections only.
 
 ## Playback and downloads
 
 jellyboy requests Jellyfin playback information for every online item. It uses Apple's AVPlayer for compatible media and the open-source VLCKit engine for additional direct-play formats. If local playback fails, or if the user selects a lower quality, the app can ask the selected server to remux or transcode.
 
 The app supports user-selected audio, subtitles, speed, quality, Live TV channels, background audio, system media controls, compatible AirPlay routes, and app-private offline downloads. It does not include DVR controls, Live TV recording, or Live TV downloads.
+
+During online playback, jellyboy sends Jellyfin's standard started, progress, and stopped session reports to the selected server. These reports include the item, playback method, selected tracks, and position so Jellyfin can provide resume and Next Up state.
 
 ## Accounts, payments, and privacy
 

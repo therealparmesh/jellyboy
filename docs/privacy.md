@@ -4,7 +4,7 @@ title: jellyboy Privacy Policy
 
 # jellyboy privacy policy
 
-_Effective date: August 16, 2026_
+_Effective date: August 30, 2026_
 
 ## Summary
 
@@ -12,7 +12,7 @@ The jellyboy developer does not collect your information. jellyboy has no develo
 
 ## Your Jellyfin server
 
-jellyboy connects directly to the Jellyfin server address you choose. Your server receives the sign-in and media requests needed to provide its service, including your username, password during sign-in, access token after sign-in, playback and download choices, device identifier, IP address, and other standard network information. The server operator's privacy and retention practices apply to that traffic.
+jellyboy connects directly to the Jellyfin server address you choose. Your server receives the sign-in and media requests needed to provide its service, including your username, password during sign-in, access token after sign-in, playback position and selected tracks, download choices, device identifier, IP address, and other standard network information. The server operator's privacy and retention practices apply to that traffic.
 
 Your password and access token are never sent to the jellyboy developer. Use a server you trust and HTTPS whenever traffic leaves a trusted local network. A server using plain HTTP does not encrypt traffic in transit.
 

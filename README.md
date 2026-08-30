@@ -22,6 +22,7 @@ jellyboy is not affiliated with, endorsed by, or maintained by the Jellyfin proj
 - Recovery order is local and low-load first: try the negotiated engine, try VLC against the same URL if AVPlayer rejects it, and only then renegotiate a failed direct source with direct play disabled so Jellyfin can remux or transcode.
 - Live TV can direct play its opened HTTP/HLS source through VLC. If Jellyfin supplies a converted HLS URL, AVPlayer is tried first and VLC is the local fallback.
 - The player reports the real method and engine (`DIRECT`, `DIRECT STREAM`, or `TRANSCODE`, plus `AV` or `VLC`) rather than labeling every channel only as “live.”
+- Playback start, position, pause, seek, and stop events are reported to the selected Jellyfin server. Movies and episodes resume from Jellyfin's saved position, and series show Jellyfin's current `NEXT UP` episode.
 - Quality, speed, audio, and subtitle selectors use the same in-app menu component. Embedded and external text subtitles are supported; Jellyfin can burn bitmap subtitles such as PGS when conversion is required.
 - iOS/iPadOS background audio, Lock Screen/Control Center play-pause, seeking, and 10-second skip commands are enabled. Video AirPlay is available on the native AV path; VLC-only media may require Jellyfin conversion before an Apple TV can accept it.
 
@@ -30,10 +31,10 @@ jellyboy is not affiliated with, endorsed by, or maintained by the Jellyfin proj
 - The library picker mirrors the signed-in user's named Jellyfin libraries and loads only the selected library's playable items. `LIVE TV` and `OFFLINE` remain separate utilities. Series open an episode list; channels use a dedicated live action.
 - Poster and channel thumbnails are requested with Jellyfin authentication and use the system URL cache.
 - Up to three normalized recent server URLs are kept for quick switching. Usernames, passwords, and access tokens are never stored in that history; the active access token is stored in Keychain.
-- Downloads use the same official-client bitrate ladders and let the user choose audio and subtitle tracks. `MAXIMUM` copies or remuxes when possible; a reduced cap allows a progressive MP4/MP3 transcode. Text subtitles are saved next to the media, while bitmap subtitles can be burned into a converted download.
+- Movies and episodes use the same download menu and official-client bitrate ladders, with audio and subtitle selection. `MAXIMUM` copies or remuxes when possible; a reduced cap allows a progressive MP4/MP3 transcode. Text subtitles are saved next to the media, while bitmap subtitles can be burned into a converted download.
 - Download manifests omit tokens, network headers, source paths, and transcode URLs. One download or all downloaded media can be removed from the `OFFLINE` entry.
 
-Live TV downloads, EPG/DVR controls, Picture in Picture, background download continuation, watch-state reporting, profile switching, and scrub-preview thumbnails are intentionally outside the current app.
+Live TV downloads, EPG/DVR controls, Picture in Picture, background download continuation, profile switching, automatic episode playback, and scrub-preview thumbnails are intentionally outside the current app.
 
 ## Game-informed interface
 
@@ -55,6 +56,8 @@ The pinned behavioral and palette references plus the implementation rules are r
 | iPhone | ![iPhone library](Screenshots/iphone-69-library.jpg) | ![iPhone series](Screenshots/iphone-69-series.jpg) | ![iPhone player](Screenshots/iphone-69-player.jpg) | ![iPhone settings](Screenshots/iphone-69-settings.jpg) |
 | iPad   | ![iPad library](Screenshots/ipad-13-library.jpg)     | ![iPad series](Screenshots/ipad-13-series.jpg)     | ![iPad player](Screenshots/ipad-13-player.jpg)     | ![iPad settings](Screenshots/ipad-13-settings.jpg)     |
 
+![Mac library](Screenshots/mac/mac-library.jpg)
+
 ## Build and verify
 
 Requirements: Xcode 26+, iOS/iPadOS 17+, or macOS 14+. XcodeGen 2.45+, SwiftLint 0.65+, and oxfmt 0.57+ are required by the verifier and release command. Swift Package Manager downloads the pinned VLCKit dependency on the first build.
@@ -73,6 +76,8 @@ The display name, product name, scheme, client name, documentation, App Store li
 ```sh
 ./script/release_ios.sh build
 ./script/release_ios.sh upload
+./script/release_macos.sh build
+./script/release_macos.sh upload
 ```
 
 The upload command refuses a dirty tree and reads the App Store Connect private key from outside the repository. See the [release process](distribution/RELEASE.md) for publisher setup, versioning, TestFlight, review access, screenshots, privacy, and rights clearance. jellyboy has no purchases, subscriptions, in-app purchases, or Apple Pay integration.

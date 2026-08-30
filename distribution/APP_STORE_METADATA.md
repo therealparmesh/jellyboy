@@ -5,8 +5,8 @@
 - App Store name: jellyboy
 - On-device name: jellyboy
 - Bundle ID: `com.parmesh.jellyboy`
-- Version: 1.0.1
-- Build: 8
+- Version: 1.0.2
+- Build: 10
 - Primary category: Entertainment
 - Subtitle: Media from your server
 
@@ -28,6 +28,7 @@ Features include:
 - A library picker matching the signed-in Jellyfin user's named libraries
 - Direct playback with AVPlayer and VLCKit
 - Quality, speed, audio, and subtitle controls
+- Jellyfin watch progress, resume, and Next Up episodes
 - Authenticated artwork and thumbnails
 - Downloads with selectable quality, audio, and subtitles
 - AirPlay on compatible native streams
@@ -41,7 +42,7 @@ jellyboy is an independent project and is not affiliated with, endorsed by, or m
 
 ## What's new
 
-Refines the pixel lettering, makes the in-app jellyfish mark match the app icon, and keeps artwork grids correctly sized after returning to the app.
+Makes movie and episode download controls consistent, improves resume refresh after playback, and prevents saved positions from being applied twice to converted streams.
 
 ## Keywords
 
@@ -59,7 +60,7 @@ Required coverage:
 4. Live TV library entry
 5. Offline or Settings
 
-The images in `Screenshots/` use only the submission-safe built-in sample library and are the exact JPEGs uploaded for the 6.9-inch iPhone and 13-inch iPad App Store slots.
+The images in `Screenshots/` use only the submission-safe built-in sample library. The iPhone and iPad JPEGs match the 6.9-inch iPhone and 13-inch iPad App Store slots; `Screenshots/mac/` contains 16:10 Mac screenshots.
 
 ## Pricing and availability
 

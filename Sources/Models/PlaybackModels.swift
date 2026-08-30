@@ -96,6 +96,78 @@ struct PlaybackPlan: Sendable {
     let engine: PlaybackEngine
     let method: PlaybackMethod
     let quality: PlaybackQuality
+    let playSessionID: String?
+
+    init(
+        url: URL,
+        source: PlaybackMediaSource,
+        engine: PlaybackEngine,
+        method: PlaybackMethod,
+        quality: PlaybackQuality,
+        playSessionID: String? = nil
+    ) {
+        self.url = url
+        self.source = source
+        self.engine = engine
+        self.method = method
+        self.quality = quality
+        self.playSessionID = playSessionID
+    }
+}
+
+struct PlaybackProgressReport: Encodable, Sendable {
+    let itemID: String
+    let mediaSourceID: String?
+    let audioStreamIndex: Int?
+    let subtitleStreamIndex: Int?
+    let positionTicks: Int64
+    let isPaused: Bool
+    let canSeek: Bool
+    let playMethod: String
+    let liveStreamID: String?
+    let playSessionID: String?
+
+    enum CodingKeys: String, CodingKey {
+        case itemID = "ItemId"
+        case mediaSourceID = "MediaSourceId"
+        case audioStreamIndex = "AudioStreamIndex"
+        case subtitleStreamIndex = "SubtitleStreamIndex"
+        case positionTicks = "PositionTicks"
+        case isPaused = "IsPaused"
+        case canSeek = "CanSeek"
+        case playMethod = "PlayMethod"
+        case liveStreamID = "LiveStreamId"
+        case playSessionID = "PlaySessionId"
+    }
+}
+
+struct PlaybackStopReport: Encodable, Sendable {
+    let itemID: String
+    let mediaSourceID: String?
+    let positionTicks: Int64
+    let liveStreamID: String?
+    let playSessionID: String?
+    let failed: Bool
+
+    enum CodingKeys: String, CodingKey {
+        case itemID = "ItemId"
+        case mediaSourceID = "MediaSourceId"
+        case positionTicks = "PositionTicks"
+        case liveStreamID = "LiveStreamId"
+        case playSessionID = "PlaySessionId"
+        case failed = "Failed"
+    }
+}
+
+extension PlaybackMethod {
+    var serverValue: String? {
+        switch self {
+        case .directPlay: "DirectPlay"
+        case .directStream: "DirectStream"
+        case .transcode: "Transcode"
+        case .offline: nil
+        }
+    }
 }
 
 struct PlaybackInfoResponse: Decodable, Sendable {
@@ -311,7 +383,6 @@ struct PlaybackMediaStream: Codable, Hashable, Identifiable, Sendable {
 
 struct PlaybackInfoRequest: Encodable {
     let userID: String
-    let startTimeTicks: Int64?
     let audioStreamIndex: Int?
     let subtitleStreamIndex: Int?
     let maxStreamingBitrate: Int?
@@ -320,7 +391,6 @@ struct PlaybackInfoRequest: Encodable {
 
     enum CodingKeys: String, CodingKey {
         case userID = "UserId"
-        case startTimeTicks = "StartTimeTicks"
         case audioStreamIndex = "AudioStreamIndex"
         case subtitleStreamIndex = "SubtitleStreamIndex"
         case maxStreamingBitrate = "MaxStreamingBitrate"
@@ -336,7 +406,6 @@ struct PlaybackInfoRequest: Encodable {
     func encode(to encoder: Encoder) throws {
         var values = encoder.container(keyedBy: CodingKeys.self)
         try values.encode(userID, forKey: .userID)
-        try values.encodeIfPresent(startTimeTicks, forKey: .startTimeTicks)
         try values.encodeIfPresent(audioStreamIndex, forKey: .audioStreamIndex)
         try values.encodeIfPresent(subtitleStreamIndex, forKey: .subtitleStreamIndex)
         try values.encodeIfPresent(maxStreamingBitrate, forKey: .maxStreamingBitrate)

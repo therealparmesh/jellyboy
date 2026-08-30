@@ -64,6 +64,7 @@ final class AppStore {
     var liveTVState: LibraryState = .idle
     var connectionError: String?
     var isConnecting = false
+    private(set) var playbackRevision = 0
     private(set) var recentServerURLs: [String]
 
     let downloads: OfflineDownloadStore
@@ -115,8 +116,13 @@ final class AppStore {
 
         do {
             let baseURL = try JellyfinClient.normalizeServer(server)
-            let client = JellyfinClient(
+            let discoveryClient = JellyfinClient(
                 baseURL: baseURL,
+                deviceID: InstallIdentity.current
+            )
+            let resolvedURL = try await discoveryClient.resolvedServerURL()
+            let client = JellyfinClient(
+                baseURL: resolvedURL,
                 deviceID: InstallIdentity.current
             )
             let authenticated = try await client.authenticate(
@@ -218,6 +224,13 @@ final class AppStore {
         libraryItems[library.id] ?? []
     }
 
+    func currentItem(for fallback: MediaItem) -> MediaItem {
+        for items in libraryItems.values {
+            if let item = items.first(where: { $0.id == fallback.id }) { return item }
+        }
+        return liveTVChannels.first(where: { $0.id == fallback.id }) ?? fallback
+    }
+
     func state(for library: MediaLibrary) -> LibraryState {
         libraryItemStates[library.id] ?? .idle
     }
@@ -229,6 +242,15 @@ final class AppStore {
         }
         guard let client = client(for: session) else { throw JellyfinError.invalidServer }
         return try await client.episodes(seriesID: series.id, userID: session.userID)
+    }
+
+    func nextUp(for series: MediaItem) async throws -> MediaItem? {
+        guard let session else { return nil }
+        if session.isDemo {
+            return MediaItem.sampleEpisodes.first { $0.seriesID == series.id }
+        }
+        guard let client = client(for: session) else { throw JellyfinError.invalidServer }
+        return try await client.nextUp(seriesID: series.id, userID: session.userID)
     }
 
     func loadLiveTV(force: Bool = false) async {
@@ -318,6 +340,25 @@ final class AppStore {
         try? await client.closeLiveStream(liveStreamID)
     }
 
+    func reportPlaybackStarted(_ report: PlaybackProgressReport) async {
+        guard let session, !session.isDemo, let client = client(for: session) else { return }
+        try? await client.reportPlaybackStarted(report)
+    }
+
+    func reportPlaybackProgress(_ report: PlaybackProgressReport) async {
+        guard let session, !session.isDemo, let client = client(for: session) else { return }
+        try? await client.reportPlaybackProgress(report)
+    }
+
+    func reportPlaybackStopped(_ report: PlaybackStopReport) async {
+        guard let session, !session.isDemo, let client = client(for: session) else { return }
+        try? await client.reportPlaybackStopped(report)
+        if let updatedItem = try? await client.item(id: report.itemID, userID: session.userID) {
+            replaceCachedItem(updatedItem)
+        }
+        playbackRevision &+= 1
+    }
+
     func openDemo() {
         session = .demo()
         libraries = MediaLibrary.sampleLibraries
@@ -347,6 +388,7 @@ final class AppStore {
         libraryState = .idle
         libraryItemStates = [:]
         liveTVState = .idle
+        playbackRevision = 0
         connectionError = nil
         return true
     }
@@ -368,6 +410,18 @@ final class AppStore {
             accessToken: session.accessToken,
             deviceID: session.deviceID
         )
+    }
+
+    private func replaceCachedItem(_ item: MediaItem) {
+        for libraryID in Array(libraryItems.keys) {
+            guard let index = libraryItems[libraryID]?.firstIndex(where: { $0.id == item.id }) else {
+                continue
+            }
+            libraryItems[libraryID]?[index] = item
+        }
+        if let index = liveTVChannels.firstIndex(where: { $0.id == item.id }) {
+            liveTVChannels[index] = item
+        }
     }
 
     static func previewLibrary() -> AppStore {

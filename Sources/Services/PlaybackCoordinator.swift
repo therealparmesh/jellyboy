@@ -36,8 +36,12 @@ final class PlaybackCoordinator: NSObject, @preconcurrency VLCMediaPlayerDelegat
     @ObservationIgnored private var offlineSubtitleURL: URL?
     @ObservationIgnored private var progressTask: Task<Void, Never>?
     @ObservationIgnored private var playbackReadinessTask: Task<Void, Never>?
+    @ObservationIgnored private var playbackEndedTask: Task<Void, Never>?
+    @ObservationIgnored private var reportTask: Task<Void, Never>?
     @ObservationIgnored private var usedServerFallback = false
     @ObservationIgnored private var installedEngine: PlaybackEngine?
+    @ObservationIgnored private var didReportPlaybackStart = false
+    @ObservationIgnored private var lastReportedSeconds: Double = 0
     private var engineOverride: PlaybackEngine?
     #if os(iOS)
         @ObservationIgnored private var remoteCommandTargets: [(MPRemoteCommand, Any)] = []
@@ -196,6 +200,7 @@ final class PlaybackCoordinator: NSObject, @preconcurrency VLCMediaPlayerDelegat
         case nil:
             break
         }
+        reportPlaybackProgress(force: true)
         updateSystemPlaybackInfo()
     }
 
@@ -209,21 +214,12 @@ final class PlaybackCoordinator: NSObject, @preconcurrency VLCMediaPlayerDelegat
             break
         }
         isPlaying = false
+        reportPlaybackProgress(force: true)
         updateSystemPlaybackInfo()
     }
 
     func skip(seconds: Double) {
-        switch activeEngine {
-        case .native:
-            guard let avPlayer else { return }
-            let target = max(avPlayer.currentTime().seconds + seconds, 0)
-            avPlayer.seek(to: CMTime(seconds: target, preferredTimescale: 600))
-        case .vlc:
-            let target = max(Double(vlcPlayer.time.intValue) + seconds * 1_000, 0)
-            vlcPlayer.time = VLCTime(number: NSNumber(value: target))
-        case nil:
-            break
-        }
+        seek(to: currentPositionSeconds + seconds)
     }
 
     func attachVLCDrawable(_ drawable: AnyObject) {
@@ -234,8 +230,9 @@ final class PlaybackCoordinator: NSObject, @preconcurrency VLCMediaPlayerDelegat
 
     func stop() {
         loadID = UUID()
+        finishReportedPlayback()
         closeLiveStreamIfNeeded(plan?.source.liveStreamID)
-        stopInstalledPlayback()
+        stopInstalledPlayback(releasingVLCPlayer: true)
         plan = nil
         offlineQualityTitle = nil
         offlineSubtitleURL = nil
@@ -261,9 +258,14 @@ final class PlaybackCoordinator: NSObject, @preconcurrency VLCMediaPlayerDelegat
                 self.pendingResumeMilliseconds = nil
             }
             applyVLCTrackSelection()
+            reportPlaybackStartedIfNeeded()
             updateSystemPlaybackInfo()
-        case .paused, .stopped, .stopping:
+        case .paused, .stopping:
             isPlaying = false
+            updateSystemPlaybackInfo()
+        case .stopped:
+            isPlaying = false
+            finishReportedPlayback()
             updateSystemPlaybackInfo()
         case .error:
             failPlayback("THE PLAYER COULDN'T DECODE THIS FILE.")
@@ -283,6 +285,7 @@ extension PlaybackCoordinator {
     private func reload(preservingPosition: Bool, allowDirectPlay: Bool = true) async {
         guard let item, let store else { return }
         let position = preservingPosition ? currentPositionSeconds : nil
+        finishReportedPlayback()
         stopInstalledPlayback()
         let thisLoadID = UUID()
         loadID = thisLoadID
@@ -308,6 +311,7 @@ extension PlaybackCoordinator {
             }
             engineOverride = nil
             plan = nextPlan
+            resetPlaybackReporting()
             if selectedAudioIndex == nil {
                 selectedAudioIndex =
                     nextPlan.source.audioStreams.first(where: \.isDefault)?.index
@@ -346,6 +350,7 @@ extension PlaybackCoordinator {
         let nextEngine = targetEngine ?? plan.engine
         activatePlaybackAudioSession()
         stopInstalledPlayback()
+        elapsedSeconds = max(position, 0)
         state = .loading
 
         switch nextEngine {
@@ -373,6 +378,7 @@ extension PlaybackCoordinator {
             Task { await applyNativeTrackSelection() }
             startProgressUpdates()
             startNativePlaybackReadinessUpdates(for: playerItem)
+            startPlaybackEndedUpdates(for: playerItem)
             installRemoteCommandTargetsIfNeeded()
             updateSystemPlaybackInfo()
             return true
@@ -516,7 +522,7 @@ extension PlaybackCoordinator {
     }
 
     private func startProgressUpdates() {
-        elapsedSeconds = currentPositionSeconds
+        elapsedSeconds = max(elapsedSeconds, currentPositionSeconds)
         progressTask = Task { @MainActor [weak self] in
             while !Task.isCancelled {
                 do {
@@ -526,6 +532,7 @@ extension PlaybackCoordinator {
                 }
                 guard let self else { return }
                 self.elapsedSeconds = self.currentPositionSeconds
+                self.reportPlaybackProgress()
                 self.updateSystemPlaybackInfo()
             }
         }
@@ -546,6 +553,7 @@ extension PlaybackCoordinator {
                 switch playerItem.status {
                 case .readyToPlay:
                     self.state = .ready
+                    self.reportPlaybackStartedIfNeeded()
                     return
                 case .failed:
                     self.failPlayback(
@@ -580,16 +588,52 @@ extension PlaybackCoordinator {
         playbackReadinessTask = nil
     }
 
-    private func stopInstalledPlayback() {
+    private func startPlaybackEndedUpdates(for playerItem: AVPlayerItem) {
+        playbackEndedTask = Task { @MainActor [weak self, weak playerItem] in
+            guard let playerItem else { return }
+            for await _ in NotificationCenter.default.notifications(
+                named: .AVPlayerItemDidPlayToEndTime,
+                object: playerItem
+            ) {
+                guard let self, self.avPlayer?.currentItem === playerItem else { return }
+                self.elapsedSeconds = self.currentPositionSeconds
+                self.isPlaying = false
+                self.finishReportedPlayback()
+                self.updateSystemPlaybackInfo()
+                return
+            }
+        }
+    }
+
+    private func stopPlaybackEndedUpdates() {
+        playbackEndedTask?.cancel()
+        playbackEndedTask = nil
+    }
+
+    private func stopInstalledPlayback(releasingVLCPlayer: Bool = false) {
         stopProgressUpdates()
         stopPlaybackReadinessUpdates()
+        stopPlaybackEndedUpdates()
         avPlayer?.pause()
         avPlayer = nil
-        vlcPlayer.stop()
-        vlcPlayer.media = nil
+        let wasUsingVLC = installedEngine == .vlc
         installedEngine = nil
         pendingResumeMilliseconds = nil
         isPlaying = false
+
+        guard wasUsingVLC else { return }
+        if releasingVLCPlayer {
+            vlcPlayer.delegate = nil
+            vlcPlayer.drawable = nil
+            let player = vlcPlayer
+            DispatchQueue.global(qos: .userInitiated).async {
+                player.stop()
+                player.media = nil
+            }
+        } else {
+            vlcPlayer.stop()
+            vlcPlayer.media = nil
+        }
     }
 
     private func failPlayback(_ message: String) {
@@ -606,6 +650,7 @@ extension PlaybackCoordinator {
         }
         avPlayer?.pause()
         isPlaying = false
+        finishReportedPlayback(failed: true)
         state = .failed(message.uppercased())
         closeLiveStreamIfNeeded(plan?.source.liveStreamID)
         updateSystemPlaybackInfo()
@@ -704,7 +749,98 @@ extension PlaybackCoordinator {
             break
         }
         elapsedSeconds = target
+        reportPlaybackProgress(force: true, readsPlayerPosition: false)
         updateSystemPlaybackInfo()
+    }
+
+    private func resetPlaybackReporting() {
+        didReportPlaybackStart = false
+        lastReportedSeconds = 0
+    }
+
+    private func reportPlaybackStartedIfNeeded() {
+        guard !didReportPlaybackStart, let report = progressReport() else { return }
+        didReportPlaybackStart = true
+        lastReportedSeconds = max(elapsedSeconds, 0)
+        enqueuePlaybackReport { store in
+            await store.reportPlaybackStarted(report)
+        }
+    }
+
+    private func reportPlaybackProgress(
+        force: Bool = false,
+        readsPlayerPosition: Bool = true
+    ) {
+        guard didReportPlaybackStart else { return }
+        if force, readsPlayerPosition { updateElapsedFromPlayer() }
+        let position = max(elapsedSeconds, 0)
+        guard force || abs(position - lastReportedSeconds) >= 10 else { return }
+        guard let report = progressReport() else { return }
+        lastReportedSeconds = position
+        enqueuePlaybackReport { store in
+            await store.reportPlaybackProgress(report)
+        }
+    }
+
+    private func finishReportedPlayback(failed: Bool = false) {
+        updateElapsedFromPlayer()
+        guard didReportPlaybackStart, let report = stopReport(failed: failed) else { return }
+        didReportPlaybackStart = false
+        enqueuePlaybackReport { store in
+            await store.reportPlaybackStopped(report)
+        }
+    }
+
+    private func progressReport() -> PlaybackProgressReport? {
+        guard let item, let plan, let playMethod = plan.method.serverValue, store != nil else {
+            return nil
+        }
+        return PlaybackProgressReport(
+            itemID: item.id,
+            mediaSourceID: plan.source.id,
+            audioStreamIndex: selectedAudioIndex,
+            subtitleStreamIndex: selectedSubtitleIndex,
+            positionTicks: positionTicks,
+            isPaused: !isPlaying,
+            canSeek: !isLive,
+            playMethod: playMethod,
+            liveStreamID: plan.source.liveStreamID,
+            playSessionID: plan.playSessionID
+        )
+    }
+
+    private func stopReport(failed: Bool) -> PlaybackStopReport? {
+        guard let item, let plan, plan.method.serverValue != nil, store != nil else { return nil }
+        return PlaybackStopReport(
+            itemID: item.id,
+            mediaSourceID: plan.source.id,
+            positionTicks: positionTicks,
+            liveStreamID: plan.source.liveStreamID,
+            playSessionID: plan.playSessionID,
+            failed: failed
+        )
+    }
+
+    private var positionTicks: Int64 {
+        Int64((max(elapsedSeconds, 0) * 10_000_000).rounded())
+    }
+
+    private func updateElapsedFromPlayer() {
+        let position = currentPositionSeconds
+        if position > 0 || elapsedSeconds == 0 {
+            elapsedSeconds = position
+        }
+    }
+
+    private func enqueuePlaybackReport(
+        _ operation: @escaping @MainActor (AppStore) async -> Void
+    ) {
+        guard let store else { return }
+        let previous = reportTask
+        reportTask = Task { @MainActor in
+            await previous?.value
+            await operation(store)
+        }
     }
 
     private func closeLiveStreamIfNeeded(_ liveStreamID: String?) {
