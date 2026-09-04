@@ -164,7 +164,7 @@ struct LibraryView: View {
                     .font(.pixel(.headline))
                 Text("TINY JELLYFIN PLAYER")
                     .font(.pixel(.caption2))
-                    .foregroundStyle(theme.secondaryInk)
+                    .foregroundStyle(theme.accent)
             }
 
             Spacer(minLength: 4)
@@ -206,7 +206,7 @@ struct LibraryView: View {
                     .lineLimit(2)
                 Text(statusDetail)
                     .font(.pixel(.caption2))
-                    .foregroundStyle(theme.secondaryInk)
+                    .foregroundStyle(theme.accent)
             }
             Spacer(minLength: 8)
             Button {
@@ -220,7 +220,7 @@ struct LibraryView: View {
                         .accessibilityHidden(true)
                 }
                 .font(.pixel(.caption2))
-                .foregroundStyle(theme.paper)
+                .foregroundStyle(theme.panel)
                 .padding(.horizontal, 8)
                 .frame(minHeight: 32)
                 .background(theme.accent)

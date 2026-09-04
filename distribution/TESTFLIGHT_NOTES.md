@@ -2,7 +2,7 @@
 
 ## What's new
 
-Build 10 gives movies and episodes the same quieter download menu, refreshes movie resume state immediately after playback, and applies each saved position exactly once across direct, remuxed, and transcoded playback.
+Build 11 simplifies appearance to the Red and Blue palettes, displays complete server addresses cleanly, avoids redundant Live TV reloads, and lets artwork recover cleanly from invalid or cancelled requests.
 
 ## What to test
 
@@ -20,7 +20,7 @@ Build 10 gives movies and episodes the same quieter download menu, refreshes mov
 - Download maximum and reduced-quality media with selected audio and subtitles, find it under Offline, play it without the server, remove one item, and clear all downloads
 - Play Live TV through both a direct source and a server-converted HLS source
 - Stop and reopen a movie or episode after passing the server's minimum-resume threshold; verify Jellyfin and jellyboy show the saved position and the series page updates Next Up
-- Check Red and Blue palettes in Light, Dark, and System appearance
+- Check both Red and Blue palettes
 - Check iPhone and iPad layouts in portrait and landscape with large text and VoiceOver
 
 Include the device model, OS version, Jellyfin server version, selected quality, reported playback method and engine, and relevant media codecs. Never include passwords, access tokens, or a complete private server URL.

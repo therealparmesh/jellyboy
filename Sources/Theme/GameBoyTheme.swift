@@ -1,23 +1,6 @@
 import Observation
 import SwiftUI
 
-enum AppearanceMode: String, CaseIterable, Identifiable {
-    case system
-    case light
-    case dark
-
-    var id: String { rawValue }
-    var title: String { rawValue.uppercased() }
-
-    var preferredColorScheme: ColorScheme? {
-        switch self {
-        case .system: nil
-        case .light: .light
-        case .dark: .dark
-        }
-    }
-}
-
 enum GameVersion: String, CaseIterable, Identifiable {
     case blue
     case red
@@ -50,13 +33,6 @@ struct GBCCompatibilityPalette: Equatable, Sendable {
 @MainActor
 @Observable
 final class GameBoyTheme {
-    var appearanceMode: AppearanceMode {
-        didSet {
-            guard persistsChanges else { return }
-            defaults.set(appearanceMode.rawValue, forKey: Self.appearanceModeKey)
-        }
-    }
-
     var gameVersion: GameVersion {
         didSet {
             guard persistsChanges else { return }
@@ -64,40 +40,20 @@ final class GameBoyTheme {
         }
     }
 
-    var systemColorScheme: ColorScheme = .light
-
     @ObservationIgnored private let defaults: UserDefaults
     @ObservationIgnored private let persistsChanges: Bool
 
     init(
-        appearanceMode: AppearanceMode? = nil,
         gameVersion: GameVersion? = nil,
         persistsChanges: Bool = true,
         defaults: UserDefaults = .standard
     ) {
         self.defaults = defaults
         self.persistsChanges = persistsChanges
-        if let appearanceMode {
-            self.appearanceMode = appearanceMode
-        } else {
-            let savedAppearance = defaults.string(forKey: Self.appearanceModeKey)
-            let legacyScreenMode = defaults.string(forKey: Self.legacyScreenModeKey)
-            self.appearanceMode =
-                AppearanceMode(rawValue: savedAppearance ?? "")
-                ?? Self.migratedAppearance(from: legacyScreenMode)
-        }
         self.gameVersion =
             gameVersion
             ?? GameVersion(rawValue: defaults.string(forKey: Self.gameVersionKey) ?? "")
             ?? .red
-    }
-
-    var isDark: Bool {
-        switch appearanceMode {
-        case .system: systemColorScheme == .dark
-        case .light: false
-        case .dark: true
-        }
     }
 
     var compatibilityPalette: GBCCompatibilityPalette {
@@ -108,51 +64,24 @@ final class GameBoyTheme {
     }
 
     var screen: Color {
-        Color(rgb555: isDark ? compatibilityPalette.darkest : compatibilityPalette.light)
+        Color(rgb555: compatibilityPalette.light)
     }
 
     var panel: Color {
-        Color(rgb555: isDark ? compatibilityPalette.dark : compatibilityPalette.lightest)
-    }
-
-    var paper: Color {
-        Color(rgb555: isDark ? compatibilityPalette.darkest : compatibilityPalette.lightest)
+        Color(rgb555: compatibilityPalette.lightest)
     }
 
     var ink: Color {
-        Color(rgb555: isDark ? compatibilityPalette.lightest : compatibilityPalette.darkest)
-    }
-
-    var mid: Color {
-        Color(rgb555: isDark ? compatibilityPalette.light : compatibilityPalette.dark)
+        Color(rgb555: compatibilityPalette.darkest)
     }
 
     var accent: Color {
-        Color(rgb555: isDark ? compatibilityPalette.light : compatibilityPalette.dark)
+        Color(rgb555: compatibilityPalette.dark)
     }
 
-    var accentSoft: Color {
-        Color(rgb555: isDark ? compatibilityPalette.dark : compatibilityPalette.light)
-    }
-
-    var secondaryInk: Color { isDark ? ink : mid }
-    var disabledFill: Color { accentSoft }
-    var pressedFill: Color { accentSoft }
-    var selection: Color { accentSoft }
-    var posterAccent: Color { accent }
     var disabledControlOpacity: Double { 0.65 }
 
-    private static let appearanceModeKey = "jellyboy.appearance-mode"
     private static let gameVersionKey = "jellyboy.game-version"
-    private static let legacyScreenModeKey = "jellyboy.screen-mode"
-
-    private static func migratedAppearance(from legacyValue: String?) -> AppearanceMode {
-        switch legacyValue {
-        case "night": .dark
-        case "day": .light
-        default: .system
-        }
-    }
 }
 
 extension Color {

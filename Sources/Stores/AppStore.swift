@@ -260,7 +260,7 @@ final class AppStore {
             liveTVState = .loaded
             return
         }
-        guard force || liveTVChannels.isEmpty else { return }
+        if !force, liveTVState == .loading || liveTVState == .loaded { return }
         guard let client = client(for: session) else {
             liveTVState = .failed("THE SAVED SERVER IS INVALID.")
             return

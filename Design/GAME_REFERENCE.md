@@ -13,7 +13,7 @@ The Red and Blue Game Boy Color compatibility mappings are verified against Same
 - A text box uses an original stepped double-track frame and plain interior. jellyboy scales that structure to accessible touch targets rather than adding nested ornamental frames or cartridge chrome.
 - The active menu row uses the filled right arrow; inactive rows reserve the same leading cell without inventing checkmarks.
 - Menus replace or dismiss immediately. Cursor changes and pressed-state inversion provide feedback. Modern slides, springs, fades, and background dimming are excluded.
-- Light mode uses the selected version's CGB compatibility background palette exactly as RGB555 values. Dark mode is explicitly a derived rearrangement of the same four colors, because the games contain no dark UI mode.
+- The interface applies the selected version's CGB compatibility background palette directly as RGB555 values.
 
 ## Palette data
 

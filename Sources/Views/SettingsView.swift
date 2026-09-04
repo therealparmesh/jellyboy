@@ -19,7 +19,7 @@ struct SettingsView: View {
                                 .font(.pixel(.title))
                             Text("APP PREFERENCES")
                                 .font(.pixel(.caption2))
-                                .foregroundStyle(theme.secondaryInk)
+                                .foregroundStyle(theme.accent)
                         }
                         Spacer()
                         Button("DONE") { dismiss() }
@@ -30,15 +30,9 @@ struct SettingsView: View {
                     .pixelPanel(padding: 10)
 
                     VStack(alignment: .leading, spacing: 16) {
-                        Text("APPEARANCE")
-                            .font(.pixel(.caption))
-                        AppearancePicker()
                         Text("COLOR PALETTE")
                             .font(.pixel(.caption))
-                        VersionPicker()
-                        Text(appearanceDescription)
-                            .font(.pixel(.caption2))
-                            .foregroundStyle(theme.secondaryInk)
+                        PalettePicker()
                     }
                     .foregroundStyle(theme.ink)
                     .pixelPanel()
@@ -47,8 +41,12 @@ struct SettingsView: View {
                         Text("CONNECTION")
                             .font(.pixel(.caption))
                         settingRow("SIGNED IN AS", store.session?.username.uppercased() ?? "NONE")
-                        settingRow("SERVER", displayServer)
-                        settingRow("LIBRARY", store.isDemo ? "SAMPLE LIBRARY" : "JELLYFIN")
+                        if store.isDemo || !store.isConnected {
+                            settingRow("SERVER", displayServer)
+                        } else {
+                            serverRow
+                        }
+                        settingRow("LIBRARY", displayLibrary)
                         if let connectionError = store.connectionError {
                             Text(connectionError)
                                 .font(.pixel(.caption2))
@@ -61,7 +59,7 @@ struct SettingsView: View {
                     Text("YOUR SIGN-IN TOKEN IS KEPT IN KEYCHAIN. USE HTTPS OUTSIDE YOUR HOME NETWORK.")
                         .font(.pixel(.caption2))
                         .lineSpacing(4)
-                        .foregroundStyle(theme.secondaryInk)
+                        .foregroundStyle(theme.accent)
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .pixelPanel()
 
@@ -79,10 +77,12 @@ struct SettingsView: View {
                     .foregroundStyle(theme.ink)
                     .pixelPanel()
 
-                    Button(store.isDemo ? "EXIT SAMPLE LIBRARY" : "CHANGE SERVER") {
-                        showsChangeServerConfirmation = true
+                    if store.isConnected {
+                        Button(store.isDemo ? "EXIT SAMPLE LIBRARY" : "CHANGE SERVER") {
+                            showsChangeServerConfirmation = true
+                        }
+                        .buttonStyle(PixelButtonStyle())
                     }
-                    .buttonStyle(PixelButtonStyle())
                 }
                 .padding(24)
                 .frame(maxWidth: 560)
@@ -92,7 +92,6 @@ struct SettingsView: View {
         #if os(iOS)
             .toolbar(.hidden, for: .navigationBar)
         #endif
-        .preferredColorScheme(theme.appearanceMode.preferredColorScheme)
         #if os(macOS)
             .frame(minWidth: 360, idealWidth: 520, minHeight: 460, idealHeight: 620)
         #endif
@@ -118,12 +117,13 @@ struct SettingsView: View {
     }
 
     private var displayServer: String {
-        guard let value = store.session?.serverURL, !store.isDemo else { return "LOCAL DEMO" }
-        return
-            value
-            .replacingOccurrences(of: "https://", with: "")
-            .replacingOccurrences(of: "http://", with: "")
-            .uppercased()
+        if store.isDemo { return "LOCAL DEMO" }
+        return store.session?.serverURL ?? "NONE"
+    }
+
+    private var displayLibrary: String {
+        if store.isDemo { return "SAMPLE LIBRARY" }
+        return store.isConnected ? "JELLYFIN" : "NONE"
     }
 
     private static let supportURL = URL(
@@ -138,25 +138,29 @@ struct SettingsView: View {
             + "THE SAVED LOGIN IS REMOVED, AND DOWNLOADS STAY ON THIS DEVICE."
     }
 
-    private var appearanceDescription: String {
-        let version = theme.gameVersion.title
-        return switch theme.appearanceMode {
-        case .system: "SYSTEM USES THE \(version) PALETTE AND MATCHES THIS DEVICE."
-        case .light: "LIGHT USES THE ORIGINAL \(version) GBC COMPATIBILITY PALETTE."
-        case .dark: "DARK REARRANGES THE SAME \(version) COLORS FOR LOW LIGHT."
-        }
-    }
-
     private func settingRow(_ label: String, _ value: String) -> some View {
         HStack(alignment: .firstTextBaseline, spacing: 12) {
             Text(label)
                 .font(.pixel(.caption2))
-                .foregroundStyle(theme.secondaryInk)
+                .foregroundStyle(theme.accent)
             Spacer()
             Text(value)
                 .font(.pixel(.caption))
-                .lineLimit(1)
-                .truncationMode(.middle)
+                .multilineTextAlignment(.trailing)
+                .fixedSize(horizontal: false, vertical: true)
         }
+    }
+
+    private var serverRow: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text("SERVER")
+                .font(.pixel(.caption2))
+                .foregroundStyle(theme.accent)
+            Text(displayServer)
+                .font(.pixel(.caption2))
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .accessibilityElement(children: .combine)
     }
 }

@@ -40,7 +40,7 @@ Live TV downloads, EPG/DVR controls, Picture in Picture, background download con
 
 The interface behavior is measured from the English Pokémon Red/Blue game data, not recreated from memory. It uses an original compact pixel typeface, original stepped double-track frames, a filled menu cursor, two-tile menu-row rhythm, immediate menu replacement, and the exact Game Boy Color compatibility palettes for Red and Blue. Cartridge chrome, scanlines, ornamental shadows, spring transitions, and modal dimming are not part of the app.
 
-`LIGHT` uses the selected Red or Blue palette values directly. `DARK` is clearly a derived rearrangement of those same four values because the games do not contain a dark UI mode. `SYSTEM` follows the Apple device while retaining the selected version palette.
+`RED` and `BLUE` apply the selected version's Game Boy Color compatibility palette directly.
 
 | Version | CGB combination | Background palette | RGB555, lightest to darkest    |
 | ------- | --------------: | -----------------: | ------------------------------ |

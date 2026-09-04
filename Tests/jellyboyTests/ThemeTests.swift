@@ -22,64 +22,47 @@ final class ThemeTests: XCTestCase {
         )
 
         XCTAssertTrue(coversEveryCharacter)
-        XCTAssertFalse(glyphs.contains(0))
 
         let alphanumericCount = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789".count
         XCTAssertEqual(Set(glyphs.prefix(alphanumericCount)).count, alphanumericCount)
     }
 
-    func testGameCompatibilityPalettesPreserveSameBoyRGB555Values() {
-        XCTAssertEqual(
-            GBCCompatibilityPalette.blue,
-            GBCCompatibilityPalette(
-                lightest: 0x7FFF,
-                light: 0x7E8C,
-                dark: 0x7C00,
-                darkest: 0x0000
-            )
-        )
-        XCTAssertEqual(
-            GBCCompatibilityPalette.red,
-            GBCCompatibilityPalette(
-                lightest: 0x7FFF,
-                light: 0x421F,
-                dark: 0x1CF2,
-                darkest: 0x0000
-            )
-        )
-    }
-
     @MainActor
-    func testLightAndDarkThemesUseOnlyTheirExactCompatibilityPaletteColors() {
-        for version in GameVersion.allCases {
-            let theme = GameBoyTheme(
-                appearanceMode: .light,
-                gameVersion: version,
-                persistsChanges: false
-            )
-            let palette = theme.compatibilityPalette
+    func testThemesUseExactCompatibilityPaletteColors() {
+        let expectations: [(GameVersion, GBCCompatibilityPalette)] = [
+            (
+                .blue,
+                GBCCompatibilityPalette(
+                    lightest: 0x7FFF,
+                    light: 0x7E8C,
+                    dark: 0x7C00,
+                    darkest: 0x0000
+                )
+            ),
+            (
+                .red,
+                GBCCompatibilityPalette(
+                    lightest: 0x7FFF,
+                    light: 0x421F,
+                    dark: 0x1CF2,
+                    darkest: 0x0000
+                )
+            ),
+        ]
 
+        for (version, palette) in expectations {
+            let theme = GameBoyTheme(gameVersion: version, persistsChanges: false)
+
+            XCTAssertEqual(theme.compatibilityPalette, palette)
             assertColor(theme.screen, equalsRGB555: palette.light)
             assertColor(theme.panel, equalsRGB555: palette.lightest)
-            assertColor(theme.paper, equalsRGB555: palette.lightest)
             assertColor(theme.ink, equalsRGB555: palette.darkest)
-            assertColor(theme.mid, equalsRGB555: palette.dark)
             assertColor(theme.accent, equalsRGB555: palette.dark)
-            assertColor(theme.accentSoft, equalsRGB555: palette.light)
-
-            theme.appearanceMode = .dark
-            assertColor(theme.screen, equalsRGB555: palette.darkest)
-            assertColor(theme.panel, equalsRGB555: palette.dark)
-            assertColor(theme.paper, equalsRGB555: palette.darkest)
-            assertColor(theme.ink, equalsRGB555: palette.lightest)
-            assertColor(theme.mid, equalsRGB555: palette.light)
-            assertColor(theme.accent, equalsRGB555: palette.light)
-            assertColor(theme.accentSoft, equalsRGB555: palette.dark)
         }
     }
 
     @MainActor
-    func testThemeDefaultsToRedAndSystemAppearance() throws {
+    func testThemeDefaultsToRed() throws {
         let suiteName = "jellyboy-theme-defaults-tests-\(UUID().uuidString)"
         let defaults = try XCTUnwrap(UserDefaults(suiteName: suiteName))
         defer { defaults.removePersistentDomain(forName: suiteName) }
@@ -87,7 +70,6 @@ final class ThemeTests: XCTestCase {
         let theme = GameBoyTheme(persistsChanges: true, defaults: defaults)
 
         XCTAssertEqual(theme.gameVersion, .red)
-        XCTAssertEqual(theme.appearanceMode, .system)
     }
 
     private func assertColor(

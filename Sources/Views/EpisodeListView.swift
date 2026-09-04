@@ -136,13 +136,13 @@ private struct EpisodeRow: View {
                 if let duration = episode.durationText {
                     Text(duration)
                         .font(.pixel(.caption2))
-                        .foregroundStyle(theme.secondaryInk)
+                        .foregroundStyle(theme.accent)
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             Text(episode.resumeTicks > 0 ? "RESUME" : "PLAY")
                 .font(.pixel(.caption2))
-                .foregroundStyle(theme.paper)
+                .foregroundStyle(theme.panel)
                 .padding(.horizontal, 8)
                 .frame(minHeight: 34)
                 .background(theme.accent)

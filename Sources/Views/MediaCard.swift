@@ -22,7 +22,7 @@ struct MediaCard: View {
             .overlay(alignment: .topTrailing) {
                 Text(badgeTitle)
                     .font(.pixel(.caption2))
-                    .foregroundStyle(theme.paper)
+                    .foregroundStyle(theme.panel)
                     .padding(.horizontal, 6)
                     .padding(.vertical, 4)
                     .background(theme.ink)
@@ -48,7 +48,7 @@ struct MediaCard: View {
                     }
                 }
                 .font(.pixel(.caption2))
-                .foregroundStyle(theme.secondaryInk)
+                .foregroundStyle(theme.accent)
 
                 if item.progress > 0 {
                     PixelProgressBar(value: item.progress)
@@ -57,7 +57,7 @@ struct MediaCard: View {
             .padding(.horizontal, 10)
             .padding(.vertical, 14)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background(isHovering ? theme.selection : theme.panel)
+            .background(isHovering ? theme.screen : theme.panel)
         }
         .frame(maxWidth: .infinity)
         .overlay { PixelFrame() }

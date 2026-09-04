@@ -61,7 +61,7 @@ struct DownloadOptionsView: View {
                     .font(.pixel(.headline))
                 Text("DOWNLOAD FOR OFFLINE PLAY")
                     .font(.pixel(.caption2))
-                    .foregroundStyle(theme.secondaryInk)
+                    .foregroundStyle(theme.accent)
             }
             Spacer(minLength: 4)
             Button("×") { dismiss() }

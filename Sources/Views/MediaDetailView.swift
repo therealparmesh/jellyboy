@@ -113,7 +113,7 @@ struct MediaDetailView: View {
                         .lineLimit(1)
                     Text(currentItem.mediaKind)
                         .font(.pixel(.caption2))
-                        .foregroundStyle(theme.secondaryInk)
+                        .foregroundStyle(theme.accent)
                 }
                 Spacer(minLength: 0)
             }
@@ -141,7 +141,7 @@ struct MediaDetailView: View {
 
                 Text(metadataLine)
                     .font(.pixel(.caption))
-                    .foregroundStyle(theme.secondaryInk)
+                    .foregroundStyle(theme.accent)
             }
 
             if !currentItem.isSeries {

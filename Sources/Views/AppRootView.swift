@@ -2,8 +2,6 @@ import SwiftUI
 
 struct AppRootView: View {
     let store: AppStore
-    @Environment(GameBoyTheme.self) private var theme
-    @Environment(\.colorScheme) private var systemColorScheme
 
     var body: some View {
         ZStack {
@@ -16,27 +14,20 @@ struct AppRootView: View {
             } else {
                 ConnectView(store: store)
             }
-
         }
         .lineSpacing(4)
-        .preferredColorScheme(theme.appearanceMode.preferredColorScheme)
-        .onAppear {
-            theme.systemColorScheme = systemColorScheme
-        }
-        .onChange(of: systemColorScheme) { _, newValue in
-            theme.systemColorScheme = newValue
-        }
+        .preferredColorScheme(.light)
     }
 }
 
-#Preview("Library — Light") {
+#Preview("Library — Red") {
     AppRootView(store: .previewLibrary())
-        .environment(GameBoyTheme(appearanceMode: .light, persistsChanges: false))
+        .environment(GameBoyTheme(gameVersion: .red, persistsChanges: false))
         .frame(minWidth: 390, minHeight: 720)
 }
 
-#Preview("Connect — Dark") {
+#Preview("Connect — Blue") {
     AppRootView(store: .previewSignedOut())
-        .environment(GameBoyTheme(appearanceMode: .dark, persistsChanges: false))
+        .environment(GameBoyTheme(gameVersion: .blue, persistsChanges: false))
         .frame(minWidth: 390, minHeight: 720)
 }

@@ -58,7 +58,7 @@ After processing, use the App Store Connect API to attach each build to its matc
 - Direct play, direct stream, transcode fallback, low-quality limits, Live TV, AirPlay, interruptions, and background audio
 - Maximum and reduced-quality downloads, offline playback, removal, and clear all
 - Local HTTP warning, remote HTTPS, reverse-proxy base paths, invalid credentials, expired tokens, and server unavailability
-- VoiceOver, large text, portrait, landscape, light, dark, system, Red, and Blue themes
+- VoiceOver, large text, portrait, landscape, and both Red and Blue palettes
 - Submission-safe fictional screenshots and working public support/privacy URLs
 - At least one 16:10 Mac screenshot at an accepted App Store size, plus current 6.9-inch iPhone and 13-inch iPad screenshots
 - Privacy manifest, App Privacy response, VLCKit notices, and asset/content rights clearance

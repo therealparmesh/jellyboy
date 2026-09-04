@@ -18,7 +18,7 @@ Your password and access token are never sent to the jellyboy developer. Use a s
 
 ## Data stored on the device
 
-jellyboy stores the active server session in the operating system Keychain. Up to three server addresses and your appearance preferences are stored in local app settings. Server history does not contain usernames, passwords, access tokens, queries, or fragments.
+jellyboy stores the active server session in the operating system Keychain. Up to three server addresses and your selected color palette are stored in local app settings. Server history does not contain usernames, passwords, access tokens, queries, or fragments.
 
 Artwork may be retained temporarily by the operating system's network cache. Downloaded media, selected text subtitles, and download records are stored in app-private storage. Download records exclude access tokens, authorization headers, server file paths, and transcode URLs.
 

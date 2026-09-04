@@ -5,8 +5,8 @@
 - App Store name: jellyboy
 - On-device name: jellyboy
 - Bundle ID: `com.parmesh.jellyboy`
-- Version: 1.0.2
-- Build: 10
+- Version: 1.0.3
+- Build: 11
 - Primary category: Entertainment
 - Subtitle: Media from your server
 
@@ -33,8 +33,7 @@ Features include:
 - Downloads with selectable quality, audio, and subtitles
 - AirPlay on compatible native streams
 - Background audio and system media controls
-- Light, dark, and system appearance modes
-- Red and blue retro color palettes
+- Red and blue version color palettes
 
 A Jellyfin server and account are required for personal media. jellyboy does not provide, host, or sell media.
 
@@ -42,7 +41,7 @@ jellyboy is an independent project and is not affiliated with, endorsed by, or m
 
 ## What's new
 
-Makes movie and episode download controls consistent, improves resume refresh after playback, and prevents saved positions from being applied twice to converted streams.
+Simplifies appearance to the Red and Blue palettes, displays complete server addresses cleanly, and improves Live TV and artwork loading reliability.
 
 ## Keywords
 

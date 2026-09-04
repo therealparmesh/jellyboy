@@ -19,7 +19,7 @@ struct PosterImage: View {
         ZStack {
             if let imageData, let image = platformImage(from: imageData) {
                 if item.isLiveChannel {
-                    theme.paper
+                    theme.panel
                     image
                         .resizable()
                         .interpolation(.none)
@@ -36,7 +36,10 @@ struct PosterImage: View {
                         .contrast(1.18)
                 }
             } else {
-                PixelPoster(item: item, isLoading: localURL == nil && request != nil && !didFail)
+                PixelPoster(
+                    item: item,
+                    isLoading: imageData == nil && localURL == nil && request != nil && !didFail
+                )
             }
         }
         .clipped()
@@ -45,9 +48,11 @@ struct PosterImage: View {
             didFail = false
             do {
                 if let localURL {
-                    imageData = try await Task.detached(priority: .utility) {
+                    let data = try await Task.detached(priority: .utility) {
                         try Data(contentsOf: localURL, options: .mappedIfSafe)
                     }.value
+                    try Task.checkCancellation()
+                    imageData = data
                 } else if let request {
                     let (data, response) = try await URLSession.shared.data(for: request)
                     guard let response = response as? HTTPURLResponse,
@@ -94,7 +99,7 @@ private struct PixelPoster: View {
             let unit = max(proxy.size.width / CGFloat(columns), 1)
 
             ZStack {
-                theme.mid
+                theme.accent
 
                 Canvas { context, _ in
                     for row in 0..<rows {
@@ -109,7 +114,7 @@ private struct PixelPoster: View {
                             )
                             context.fill(
                                 Path(rect),
-                                with: .color(value == 0 ? theme.ink : theme.accentSoft)
+                                with: .color(value == 0 ? theme.ink : theme.screen)
                             )
                         }
                     }
@@ -118,17 +123,17 @@ private struct PixelPoster: View {
                 VStack(spacing: 6) {
                     Text(monogram)
                         .font(.pixel(.title))
-                        .foregroundStyle(theme.paper)
+                        .foregroundStyle(theme.panel)
 
                     if isLoading {
                         Text("...")
                             .font(.pixel(.caption))
-                            .foregroundStyle(theme.paper)
+                            .foregroundStyle(theme.panel)
                             .accessibilityLabel("Loading image")
                     }
                 }
                 .padding(8)
-                .background(theme.posterAccent)
+                .background(theme.accent)
                 .overlay { Rectangle().stroke(theme.ink, lineWidth: 3) }
             }
         }

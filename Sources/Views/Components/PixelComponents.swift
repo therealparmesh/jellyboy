@@ -32,7 +32,7 @@ private struct PixelFieldModifier: ViewModifier {
             .foregroundStyle(theme.ink)
             .padding(.horizontal, 12)
             .frame(minHeight: 50)
-            .background(theme.paper)
+            .background(theme.panel)
             .overlay { PixelFrame() }
     }
 }
@@ -51,8 +51,8 @@ struct PixelButtonStyle: ButtonStyle {
             .frame(maxWidth: fillsWidth ? .infinity : nil, minHeight: 50)
             .background(
                 isEnabled
-                    ? (configuration.isPressed ? theme.pressedFill : theme.paper)
-                    : theme.disabledFill
+                    ? (configuration.isPressed ? theme.screen : theme.panel)
+                    : theme.screen
             )
             .overlay { PixelFrame() }
             .contentShape(Rectangle())
@@ -70,7 +70,7 @@ struct PixelOutlineButtonStyle: ButtonStyle {
             .foregroundStyle(theme.ink)
             .padding(.horizontal, 4)
             .frame(maxWidth: fillsWidth ? .infinity : nil, minHeight: 44)
-            .background(configuration.isPressed ? theme.pressedFill : theme.paper)
+            .background(configuration.isPressed ? theme.screen : theme.panel)
             .overlay { PixelFrame() }
             .contentShape(Rectangle())
     }
@@ -88,8 +88,8 @@ struct PixelCompactButtonStyle: ButtonStyle {
             .frame(minHeight: 42)
             .background(
                 !isEnabled
-                    ? theme.disabledFill
-                    : (configuration.isPressed ? theme.accentSoft : theme.paper)
+                    ? theme.screen
+                    : (configuration.isPressed ? theme.screen : theme.panel)
             )
             .overlay { PixelFrame() }
             .contentShape(Rectangle())
@@ -173,31 +173,7 @@ struct PixelFrame: View {
     }
 }
 
-struct AppearancePicker: View {
-    @Environment(GameBoyTheme.self) private var theme
-
-    var body: some View {
-        @Bindable var theme = theme
-
-        HStack(spacing: 8) {
-            ForEach(AppearanceMode.allCases) { mode in
-                Button {
-                    theme.appearanceMode = mode
-                } label: {
-                    HStack(spacing: 4) {
-                        PixelCursor(isVisible: theme.appearanceMode == mode)
-                        Text(mode.title)
-                    }
-                    .frame(maxWidth: .infinity)
-                }
-                .buttonStyle(PixelOutlineButtonStyle())
-                .accessibilityAddTraits(theme.appearanceMode == mode ? .isSelected : [])
-            }
-        }
-    }
-}
-
-struct VersionPicker: View {
+struct PalettePicker: View {
     @Environment(GameBoyTheme.self) private var theme
 
     var body: some View {
@@ -249,7 +225,7 @@ struct PixelProgressBar: View {
     var body: some View {
         GeometryReader { proxy in
             ZStack(alignment: .leading) {
-                Rectangle().fill(theme.paper)
+                Rectangle().fill(theme.panel)
                 Rectangle()
                     .fill(theme.accent)
                     .frame(width: proxy.size.width * min(max(value, 0), 1))
@@ -298,7 +274,7 @@ struct PixelStateView: View {
             Text(detail)
                 .font(.pixel(.caption))
                 .multilineTextAlignment(.center)
-                .foregroundStyle(theme.secondaryInk)
+                .foregroundStyle(theme.accent)
             if let actionTitle, let action {
                 Button(actionTitle, action: action)
                     .buttonStyle(PixelButtonStyle(fillsWidth: false))

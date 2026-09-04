@@ -86,7 +86,7 @@ struct PixelChoiceMenu: View {
                                 .foregroundStyle(theme.ink)
                                 .padding(.horizontal, 8)
                                 .frame(maxWidth: .infinity, minHeight: 52, alignment: .leading)
-                                .background(theme.paper)
+                                .background(theme.panel)
                                 .contentShape(Rectangle())
                             }
                             .buttonStyle(.plain)
@@ -169,7 +169,7 @@ struct PixelSearchField: View {
             TextField(
                 "",
                 text: $text,
-                prompt: Text("SEARCH THIS LIBRARY").foregroundStyle(theme.mid)
+                prompt: Text("SEARCH THIS LIBRARY").foregroundStyle(theme.accent)
             )
             .textFieldStyle(.plain)
             .font(.pixel(.callout))

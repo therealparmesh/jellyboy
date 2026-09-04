@@ -31,7 +31,7 @@ struct ConnectView: View {
 
                         Text("TINY JELLYFIN PLAYER")
                             .font(.pixel(.caption))
-                            .foregroundStyle(theme.secondaryInk)
+                            .foregroundStyle(theme.accent)
                     }
 
                     VStack(alignment: .leading, spacing: 18) {
@@ -42,7 +42,7 @@ struct ConnectView: View {
                         TextField(
                             "",
                             text: $username,
-                            prompt: Text("JELLYFIN USERNAME").foregroundStyle(theme.mid)
+                            prompt: Text("JELLYFIN USERNAME").foregroundStyle(theme.accent)
                         )
                         .focused($focusedField, equals: .username)
                         .accessibilityIdentifier("connect.username")
@@ -54,7 +54,7 @@ struct ConnectView: View {
                         SecureField(
                             "",
                             text: $password,
-                            prompt: Text("OPTIONAL").foregroundStyle(theme.mid)
+                            prompt: Text("OPTIONAL").foregroundStyle(theme.accent)
                         )
                         .focused($focusedField, equals: .password)
                         .accessibilityIdentifier("connect.password")
@@ -94,14 +94,10 @@ struct ConnectView: View {
                     }
 
                     VStack(alignment: .leading, spacing: 16) {
-                        Text("APPEARANCE")
-                            .font(.pixel(.caption))
-                            .foregroundStyle(theme.ink)
-                        AppearancePicker()
                         Text("COLOR PALETTE")
                             .font(.pixel(.caption))
                             .foregroundStyle(theme.ink)
-                        VersionPicker()
+                        PalettePicker()
                     }
                     .pixelPanel()
 
@@ -113,7 +109,7 @@ struct ConnectView: View {
                     Text("USE HTTPS OUTSIDE YOUR HOME NETWORK. LOCAL HTTP ALSO WORKS.")
                         .font(.pixel(.caption2))
                         .multilineTextAlignment(.center)
-                        .foregroundStyle(theme.secondaryInk)
+                        .foregroundStyle(theme.accent)
                 }
                 .frame(maxWidth: 500)
                 .padding(.horizontal, 20)
@@ -150,15 +146,14 @@ struct ConnectView: View {
                     HStack(spacing: 9) {
                         PixelCursor(isVisible: server == recentServer)
                         Text(recentServer)
-                            .font(.pixel(.caption))
-                            .lineLimit(1)
-                            .truncationMode(.middle)
+                            .font(.pixel(.caption2))
+                            .fixedSize(horizontal: false, vertical: true)
                         Spacer(minLength: 0)
                     }
                     .foregroundStyle(theme.ink)
                     .padding(.horizontal, 8)
                     .frame(maxWidth: .infinity, minHeight: 48, alignment: .leading)
-                    .background(server == recentServer ? theme.selection : theme.paper)
+                    .background(server == recentServer ? theme.screen : theme.panel)
                     .overlay { PixelFrame() }
                     .contentShape(Rectangle())
                 }
@@ -175,7 +170,7 @@ struct ConnectView: View {
         TextField(
             "",
             text: $server,
-            prompt: Text("192.168.1.2:8096").foregroundStyle(theme.mid)
+            prompt: Text("192.168.1.2:8096").foregroundStyle(theme.accent)
         )
         .focused($focusedField, equals: .server)
         .accessibilityIdentifier("connect.server")
