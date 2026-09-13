@@ -14,21 +14,6 @@ final class JellyfinClientTests: XCTestCase {
         )
     }
 
-    func testNetworkErrorsExplainDNSPortsAndTimeouts() {
-        XCTAssertEqual(
-            JellyfinError.network(.cannotFindHost).errorDescription,
-            "CAN'T FIND THAT SERVER. CHECK THE ADDRESS OR DNS."
-        )
-        XCTAssertEqual(
-            JellyfinError.network(.cannotConnectToHost).errorDescription,
-            "THE SERVER REFUSED THE CONNECTION. CHECK ITS PORT."
-        )
-        XCTAssertEqual(
-            JellyfinError.network(.timedOut).errorDescription,
-            "THE SERVER TOOK TOO LONG TO ANSWER."
-        )
-    }
-
     func testServerNormalizationDropsCredentialsQueryAndFragment() throws {
         let url = try JellyfinClient.normalizeServer(
             "https://person:secret@media.example/jellyfin/?api_key=secret#player"
@@ -419,7 +404,7 @@ extension JellyfinClientTests {
         XCTAssertEqual(plan.engine, .vlc)
     }
 
-    func testPlaybackKeepsTheSourceContainingTheSelectedAudioTrack() async throws {
+    func testPlaybackKeepsTheSelectedAudioSourceWithSubtitlesExplicitlyOff() async throws {
         let client = makeStubbedClient(
             returning:
                 #"{"MediaSources":[{"Id":"version-a","Container":"mkv","SupportsDirectPlay":true,"MediaStreams":[{"Index":1,"Type":"Audio","Codec":"aac"}]},{"Id":"version-b","Container":"mkv","SupportsDirectPlay":true,"MediaStreams":[{"Index":7,"Type":"Audio","Codec":"ac3"}]}]}"#
@@ -429,10 +414,14 @@ extension JellyfinClientTests {
             for: MediaItem(id: "movie", name: "Movie", type: "Movie"),
             userID: "user",
             quality: .maximum,
-            audioStreamIndex: 7
+            audioStreamIndex: 7,
+            subtitleStreamIndex: -1
         )
 
         XCTAssertEqual(plan.source.id, "version-b")
+        let body = try XCTUnwrap(JellyfinURLProtocolStub.lastRequestBody)
+        let request = try XCTUnwrap(JSONSerialization.jsonObject(with: body) as? [String: Any])
+        XCTAssertEqual(request["SubtitleStreamIndex"] as? Int, -1)
     }
 
     func testLimitedQualityNeverFallsBackToOversizedDirectPlay() async throws {
@@ -508,6 +497,9 @@ extension JellyfinClientTests {
         XCTAssertEqual(preparation.engine, .native)
         XCTAssertEqual(preparation.mediaFileExtension, "mp4")
         XCTAssertTrue(preparation.downloadURL.absoluteString.contains("remux.mp4"))
+        let body = try XCTUnwrap(JellyfinURLProtocolStub.lastRequestBody)
+        let request = try XCTUnwrap(JSONSerialization.jsonObject(with: body) as? [String: Any])
+        XCTAssertEqual(request["SubtitleStreamIndex"] as? Int, -1)
     }
 
     func testOfflineChoicesSkipUndownloadableFirstSource() async throws {

@@ -7,8 +7,16 @@ struct PlayerView: View {
 
     @Environment(\.dismiss) private var dismiss
     @Environment(GameBoyTheme.self) private var theme
+    @Environment(\.accessibilityVoiceOverEnabled) private var voiceOverEnabled
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.scenePhase) private var scenePhase
     @State private var coordinator = PlaybackCoordinator()
     @State private var activeSelector: PlayerSelectorKind?
+    @State private var controlsVisible = false
+    @State private var fillsScreen = false
+    @State private var lastInteraction = ContinuousClock.now
+    @State private var showsAirPlayPicker = false
+    @GestureState private var isInteracting = false
 
     var body: some View {
         ZStack {
@@ -19,11 +27,34 @@ struct PlayerView: View {
             } else {
                 playbackSurface
                     .allowsHitTesting(false)
-                    .zIndex(0)
+            }
+
+            Button {
+                lastInteraction = .now
+                controlsVisible.toggle()
+            } label: {
+                Color.clear.contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .ignoresSafeArea()
+            .accessibilityLabel(chromeVisible ? "Hide playback controls" : "Show playback controls")
+            .accessibilityIdentifier("player.controls")
+            .accessibilityHidden(voiceOverEnabled || item.isAudio || activeSelector != nil)
+
+            if case .failed(let message) = coordinator.state {
+                errorPanel(message)
             }
 
             playerChrome
-                .zIndex(1)
+                .opacity(chromeVisible ? 1 : 0)
+                .allowsHitTesting(chromeVisible && activeSelector == nil)
+                .accessibilityHidden(!chromeVisible || activeSelector != nil)
+                .animation(reduceMotion ? nil : .easeInOut(duration: 0.2), value: chromeVisible)
+                .simultaneousGesture(
+                    DragGesture(minimumDistance: 0)
+                        .updating($isInteracting) { _, state, _ in state = true }
+                        .onEnded { _ in lastInteraction = .now }
+                )
 
             if let activeSelector {
                 PixelChoiceMenu(
@@ -35,9 +66,20 @@ struct PlayerView: View {
                     },
                     onDismiss: { self.activeSelector = nil }
                 )
-                .zIndex(2)
             }
         }
+        .preferredColorScheme(.dark)
+        #if os(iOS)
+            .statusBarHidden(!chromeVisible)
+            .persistentSystemOverlays(chromeVisible ? .visible : .hidden)
+        #elseif os(macOS)
+            .onContinuousHover { phase in
+                if case .active = phase {
+                    controlsVisible = true
+                    lastInteraction = .now
+                }
+            }
+        #endif
         .task(id: offlineDownload?.id.uuidString ?? item.id) {
             guard !store.isDemo else { return }
             if let offlineDownload {
@@ -46,9 +88,33 @@ struct PlayerView: View {
                 await coordinator.load(item: item, store: store)
             }
         }
+        .task(id: hideControlsDeadline) {
+            guard let deadline = hideControlsDeadline else { return }
+            do {
+                try await ContinuousClock().sleep(until: deadline)
+                controlsVisible = false
+            } catch {}
+        }
+        .onChange(of: activeSelector) { _, _ in lastInteraction = .now }
+        .onChange(of: showsAirPlayPicker) { _, _ in lastInteraction = .now }
+        .onChange(of: coordinator.isPlaying) { _, _ in lastInteraction = .now }
+        .onChange(of: scenePhase) { _, _ in lastInteraction = .now }
         .onDisappear {
             coordinator.stop()
         }
+    }
+
+    private var chromeVisible: Bool {
+        controlsVisible || item.isAudio || voiceOverEnabled || activeSelector != nil || showsAirPlayPicker
+            || (!store.isDemo && (coordinator.state != .ready || !coordinator.isPlaying))
+    }
+
+    private var hideControlsDeadline: ContinuousClock.Instant? {
+        guard controlsVisible, !item.isAudio, !voiceOverEnabled, !isInteracting, activeSelector == nil,
+            !showsAirPlayPicker, scenePhase == .active,
+            store.isDemo || (coordinator.state == .ready && coordinator.isPlaying)
+        else { return nil }
+        return lastInteraction.advanced(by: .seconds(4))
     }
 
     @ViewBuilder
@@ -57,40 +123,52 @@ struct PlayerView: View {
         case .idle, .loading:
             Text("...")
                 .font(.pixel(.title))
-                .foregroundStyle(theme.panel)
+                .foregroundStyle(.white)
                 .accessibilityLabel("Loading player")
 
         case .ready:
             switch coordinator.activeEngine {
             case .native:
                 if let player = coordinator.avPlayer {
-                    NativePlayerSurface(player: player)
+                    NativePlayerSurface(player: player, fillsScreen: fillsScreen)
                         .ignoresSafeArea()
                 }
             case .vlc:
-                VLCPlayerSurface(coordinator: coordinator)
+                VLCPlayerSurface(coordinator: coordinator, fillsScreen: fillsScreen)
                     .ignoresSafeArea()
             case nil:
                 EmptyView()
             }
 
-        case .failed(let message):
-            errorPanel(message)
+        case .failed:
+            EmptyView()
         }
     }
 
     private var playerChrome: some View {
-        VStack(spacing: 16) {
-            topBar
-            Spacer()
-
-            if store.isDemo {
-                demoControls
-            } else if coordinator.state == .ready {
-                liveControls
+        ViewThatFits(in: .vertical) {
+            VStack(spacing: 16) {
+                topBar
+                Spacer(minLength: 0)
+                bottomControls
+            }
+            ScrollView {
+                VStack(spacing: 16) {
+                    topBar
+                    bottomControls
+                }
             }
         }
         .padding(16)
+    }
+
+    @ViewBuilder
+    private var bottomControls: some View {
+        if store.isDemo {
+            demoControls
+        } else if coordinator.state == .ready {
+            liveControls
+        }
     }
 
     private var topBar: some View {
@@ -101,24 +179,54 @@ struct PlayerView: View {
                     .lineLimit(1)
                 Text(store.isDemo ? "SAMPLE // PREVIEW" : coordinator.methodLabel)
                     .font(.pixel(.caption2))
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.65)
             }
+            .fixedSize(horizontal: false, vertical: true)
             .foregroundStyle(theme.ink)
             .padding(.horizontal, 12)
+            .padding(.vertical, 8)
             .frame(minHeight: 50)
             .background(theme.panel)
             .overlay { PixelFrame() }
+            .layoutPriority(-1)
 
             Spacer(minLength: 0)
 
             #if os(iOS)
                 if !store.isDemo, coordinator.activeEngine == .native {
-                    AirPlayRouteButton(color: theme.ink)
+                    AirPlayRouteButton(color: theme.ink, isPresented: $showsAirPlayPicker)
                         .frame(width: 46, height: 50)
                         .background(theme.panel)
                         .overlay { PixelFrame() }
                         .accessibilityLabel("AirPlay")
                 }
             #endif
+
+            if !item.isAudio {
+                Button {
+                    fillsScreen.toggle()
+                    lastInteraction = .now
+                } label: {
+                    Image(
+                        systemName: fillsScreen
+                            ? "arrow.down.right.and.arrow.up.left" : "arrow.up.left.and.arrow.down.right"
+                    )
+                    .font(.system(size: 20, weight: .semibold))
+                    .frame(width: 46, height: 50)
+                    .foregroundStyle(theme.ink)
+                    .background(theme.panel)
+                    .overlay { PixelFrame() }
+                }
+                .buttonStyle(.plain)
+                .keyboardShortcut("f", modifiers: [])
+                .accessibilityLabel(fillsScreen ? "Fit to screen" : "Fill screen")
+                .accessibilityHint(
+                    fillsScreen
+                        ? "Show the entire picture with black bars" : "Zoom to fill the screen; edges may be cropped"
+                )
+                .accessibilityIdentifier("player.fullscreen")
+            }
 
             Button {
                 dismiss()
@@ -148,6 +256,7 @@ struct PlayerView: View {
                 playerButton(coordinator.isPlaying ? "PAUSE" : "PLAY") {
                     coordinator.togglePlayPause()
                 }
+                .keyboardShortcut(.space, modifiers: [])
                 if !coordinator.isLive {
                     playerButton("+10", accessibilityLabel: "Forward 10 seconds") {
                         coordinator.skip(seconds: 10)
@@ -176,7 +285,11 @@ struct PlayerView: View {
         accessibilityLabel: String? = nil,
         action: @escaping () -> Void
     ) -> some View {
-        Button(action: action) {
+        Button {
+            controlsVisible = true
+            lastInteraction = .now
+            action()
+        } label: {
             Text(title)
                 .frame(maxWidth: .infinity)
         }

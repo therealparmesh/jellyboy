@@ -10,7 +10,7 @@ The built-in sample library is available without an account:
 2. Tap **Open Sample Library**.
 3. Browse the sample Movies, TV Shows, and Music libraries, plus Live TV and Offline.
 4. Open a series to view episodes.
-5. Open a movie, episode, audio item, or channel to inspect the player and selector controls.
+5. Open a movie, episode, audio item, or channel. Tap the player to reveal its controls and selectors; video controls fade away after four idle seconds.
 
 Sample mode uses fictional local metadata and previews the player without streaming video. To review server authentication, real playback, transcoding, Live TV, or downloads, provide a temporary, remotely reachable HTTPS Jellyfin review account in App Store Connect's private Review Information. Do not commit reviewer credentials to this repository or TestFlight notes.
 

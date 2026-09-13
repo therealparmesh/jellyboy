@@ -356,7 +356,7 @@ extension JellyfinClient {
             userID: userID,
             quality: options.quality,
             audioStreamIndex: options.audioStreamIndex,
-            subtitleStreamIndex: options.subtitleStreamIndex
+            subtitleStreamIndex: options.subtitleStreamIndex ?? -1
         )
         guard
             let source = offlineSource(
@@ -765,7 +765,7 @@ extension JellyfinClient {
                 } ?? true
             let hasSelectedSubtitle =
                 subtitleStreamIndex.map { selectedIndex in
-                    source.subtitleStreams.contains { $0.index == selectedIndex }
+                    selectedIndex == -1 || source.subtitleStreams.contains { $0.index == selectedIndex }
                 } ?? true
             return hasSelectedAudio && hasSelectedSubtitle
         }

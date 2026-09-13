@@ -158,17 +158,34 @@ struct LibraryView: View {
     }
 
     private var libraryHeader: some View {
-        HStack(spacing: 8) {
-            VStack(alignment: .leading, spacing: 6) {
-                Text("jellyboy")
-                    .font(.pixel(.headline))
-                Text("TINY JELLYFIN PLAYER")
-                    .font(.pixel(.caption2))
-                    .foregroundStyle(theme.accent)
+        ViewThatFits(in: .horizontal) {
+            HStack(spacing: 8) {
+                libraryTitle.fixedSize(horizontal: true, vertical: false)
+                Spacer(minLength: 4)
+                libraryActions.fixedSize(horizontal: true, vertical: false)
             }
+            VStack(alignment: .leading, spacing: 12) {
+                libraryTitle
+                libraryActions
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .foregroundStyle(theme.ink)
+        .pixelPanel(padding: 10)
+    }
 
-            Spacer(minLength: 4)
+    private var libraryTitle: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text("jellyboy")
+                .font(.pixel(.headline))
+            Text("TINY JELLYFIN PLAYER")
+                .font(.pixel(.caption2))
+                .foregroundStyle(theme.accent)
+        }
+    }
 
+    private var libraryActions: some View {
+        HStack(spacing: 8) {
             if selectedShelfID == Self.offlineShelfID {
                 Button("CLEAR") { showsClearAllConfirmation = true }
                     .buttonStyle(PixelCompactButtonStyle())
@@ -193,8 +210,6 @@ struct LibraryView: View {
                     .accessibilityLabel("Settings")
             #endif
         }
-        .foregroundStyle(theme.ink)
-        .pixelPanel(padding: 10)
     }
 
     private var statusPanel: some View {
@@ -222,7 +237,8 @@ struct LibraryView: View {
                 .font(.pixel(.caption2))
                 .foregroundStyle(theme.panel)
                 .padding(.horizontal, 8)
-                .frame(minHeight: 32)
+                .padding(.vertical, 8)
+                .frame(minHeight: 44)
                 .background(theme.accent)
                 .overlay { PixelFrame() }
             }

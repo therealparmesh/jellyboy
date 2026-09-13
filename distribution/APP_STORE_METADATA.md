@@ -5,8 +5,8 @@
 - App Store name: jellyboy
 - On-device name: jellyboy
 - Bundle ID: `com.parmesh.jellyboy`
-- Version: 1.0.3
-- Build: 11
+- Version: 1.0.4
+- Build: 12
 - Primary category: Entertainment
 - Subtitle: Media from your server
 
@@ -41,7 +41,7 @@ jellyboy is an independent project and is not affiliated with, endorsed by, or m
 
 ## What's new
 
-Simplifies appearance to the Red and Blue palettes, displays complete server addresses cleanly, and improves Live TV and artwork loading reliability.
+Adds tap-to-show playback controls with automatic fading and a fit/fill-screen option. Keeps media cards and confirmation buttons aligned, improves large-text layouts, preserves pause and subtitle choices when changing quality, and fixes player retry and sign-in input behavior.
 
 ## Keywords
 

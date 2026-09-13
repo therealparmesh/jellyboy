@@ -45,6 +45,11 @@ struct ConnectView: View {
                             prompt: Text("JELLYFIN USERNAME").foregroundStyle(theme.accent)
                         )
                         .focused($focusedField, equals: .username)
+                        .autocorrectionDisabled()
+                        #if os(iOS)
+                            .textInputAutocapitalization(.never)
+                            .textContentType(.username)
+                        #endif
                         .accessibilityIdentifier("connect.username")
                         .submitLabel(.next)
                         .onSubmit { focusedField = .password }
@@ -57,6 +62,9 @@ struct ConnectView: View {
                             prompt: Text("OPTIONAL").foregroundStyle(theme.accent)
                         )
                         .focused($focusedField, equals: .password)
+                        #if os(iOS)
+                            .textContentType(.password)
+                        #endif
                         .accessibilityIdentifier("connect.password")
                         .submitLabel(.go)
                         .onSubmit(connect)

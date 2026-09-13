@@ -28,6 +28,12 @@ struct MediaCard: View {
                     .background(theme.ink)
                     .padding(6)
             }
+            .overlay(alignment: .bottom) {
+                if item.progress > 0 {
+                    PixelProgressBar(value: item.progress)
+                        .padding(8)
+                }
+            }
 
             VStack(alignment: .leading, spacing: 10) {
                 Text(item.name.uppercased())
@@ -49,10 +55,7 @@ struct MediaCard: View {
                 }
                 .font(.pixel(.caption2))
                 .foregroundStyle(theme.accent)
-
-                if item.progress > 0 {
-                    PixelProgressBar(value: item.progress)
-                }
+                .lineLimit(1)
             }
             .padding(.horizontal, 10)
             .padding(.vertical, 14)

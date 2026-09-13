@@ -17,6 +17,8 @@ final class PlaybackCoordinator: NSObject, @preconcurrency VLCMediaPlayerDelegat
         case failed(String)
     }
 
+    private enum Reload { case server, local }
+
     var state: State = .idle
     var plan: PlaybackPlan?
     var quality: PlaybackQuality = .maximum
@@ -28,11 +30,11 @@ final class PlaybackCoordinator: NSObject, @preconcurrency VLCMediaPlayerDelegat
     private(set) var offlineQualityTitle: String?
 
     @ObservationIgnored private(set) var avPlayer: AVPlayer?
-    @ObservationIgnored let vlcPlayer = VLCMediaPlayer()
+    @ObservationIgnored private(set) var vlcPlayer: VLCMediaPlayer?
     @ObservationIgnored private var item: MediaItem?
     @ObservationIgnored private weak var store: AppStore?
     @ObservationIgnored private var loadID = UUID()
-    @ObservationIgnored private var pendingResumeMilliseconds: Int32?
+    @ObservationIgnored private var pendingVLCPosition: Double?
     @ObservationIgnored private var offlineSubtitleURL: URL?
     @ObservationIgnored private var progressTask: Task<Void, Never>?
     @ObservationIgnored private var playbackReadinessTask: Task<Void, Never>?
@@ -40,18 +42,13 @@ final class PlaybackCoordinator: NSObject, @preconcurrency VLCMediaPlayerDelegat
     @ObservationIgnored private var reportTask: Task<Void, Never>?
     @ObservationIgnored private var usedServerFallback = false
     @ObservationIgnored private var installedEngine: PlaybackEngine?
+    @ObservationIgnored private var pendingReload: Reload?
     @ObservationIgnored private var didReportPlaybackStart = false
     @ObservationIgnored private var lastReportedSeconds: Double = 0
     private var engineOverride: PlaybackEngine?
     #if os(iOS)
         @ObservationIgnored private var remoteCommandTargets: [(MPRemoteCommand, Any)] = []
     #endif
-
-    override init() {
-        super.init()
-        vlcPlayer.delegate = self
-        vlcPlayer.timeChangeUpdateInterval = 0.5
-    }
 
     var activeEngine: PlaybackEngine? {
         installedEngine ?? targetEngine
@@ -90,6 +87,7 @@ final class PlaybackCoordinator: NSObject, @preconcurrency VLCMediaPlayerDelegat
     var qualityTitle: String { offlineQualityTitle ?? quality.title }
 
     func load(item: MediaItem, store: AppStore) async {
+        pendingReload = nil
         self.item = item
         self.store = store
         selectedAudioIndex = nil
@@ -102,6 +100,7 @@ final class PlaybackCoordinator: NSObject, @preconcurrency VLCMediaPlayerDelegat
     }
 
     func load(download: OfflineDownload, store: OfflineDownloadStore) {
+        pendingReload = nil
         item = download.item
         self.store = nil
         quality = .maximum
@@ -129,7 +128,7 @@ final class PlaybackCoordinator: NSObject, @preconcurrency VLCMediaPlayerDelegat
         guard quality != self.quality else { return }
         self.quality = quality
         usedServerFallback = false
-        Task { await reload(preservingPosition: true) }
+        requestReload(.server)
     }
 
     func selectAudio(_ stream: PlaybackMediaStream) {
@@ -138,8 +137,8 @@ final class PlaybackCoordinator: NSObject, @preconcurrency VLCMediaPlayerDelegat
         usedServerFallback = false
 
         if plan?.method == .transcode || plan?.method == .directStream {
-            Task { await reload(preservingPosition: true) }
-        } else {
+            requestReload(.server)
+        } else if isPlaying {
             applyLocalTrackSelection()
         }
     }
@@ -152,10 +151,10 @@ final class PlaybackCoordinator: NSObject, @preconcurrency VLCMediaPlayerDelegat
         let nextIsExternal = stream?.isExternal == true
 
         if plan?.method == .transcode || plan?.method == .directStream {
-            Task { await reload(preservingPosition: true) }
+            requestReload(.server)
         } else if previousWasExternal || nextIsExternal || activeEngine != plan?.engine {
-            restartCurrentPlan(preservingPosition: true)
-        } else {
+            requestReload(.local)
+        } else if isPlaying {
             applyLocalTrackSelection()
         }
     }
@@ -166,7 +165,7 @@ final class PlaybackCoordinator: NSObject, @preconcurrency VLCMediaPlayerDelegat
         if avPlayer?.timeControlStatus == .playing {
             avPlayer?.rate = speed
         }
-        vlcPlayer.rate = speed
+        if isPlaying { vlcPlayer?.rate = speed }
         updateSystemPlaybackInfo()
     }
 
@@ -188,18 +187,26 @@ final class PlaybackCoordinator: NSObject, @preconcurrency VLCMediaPlayerDelegat
     }
 
     private func resumePlayback() {
+        if let pendingReload {
+            self.pendingReload = nil
+            isPlaying = true
+            requestReload(pendingReload)
+            return
+        }
         switch activeEngine {
         case .native:
             guard let avPlayer else { return }
             avPlayer.playImmediately(atRate: speed)
             isPlaying = true
         case .vlc:
+            guard let vlcPlayer else { return }
             vlcPlayer.play()
             vlcPlayer.rate = speed
             isPlaying = true
         case nil:
             break
         }
+        applyLocalTrackSelection()
         reportPlaybackProgress(force: true)
         updateSystemPlaybackInfo()
     }
@@ -209,7 +216,7 @@ final class PlaybackCoordinator: NSObject, @preconcurrency VLCMediaPlayerDelegat
         case .native:
             avPlayer?.pause()
         case .vlc:
-            vlcPlayer.pause()
+            vlcPlayer?.pause()
         case nil:
             break
         }
@@ -223,16 +230,19 @@ final class PlaybackCoordinator: NSObject, @preconcurrency VLCMediaPlayerDelegat
     }
 
     func attachVLCDrawable(_ drawable: AnyObject) {
+        guard let vlcPlayer else { return }
         if vlcPlayer.drawable as AnyObject? !== drawable {
             vlcPlayer.drawable = drawable
+            vlcPlayer.play()
         }
     }
 
     func stop() {
+        pendingReload = nil
         loadID = UUID()
         finishReportedPlayback()
         closeLiveStreamIfNeeded(plan?.source.liveStreamID)
-        stopInstalledPlayback(releasingVLCPlayer: true)
+        stopInstalledPlayback()
         plan = nil
         offlineQualityTitle = nil
         offlineSubtitleURL = nil
@@ -241,26 +251,28 @@ final class PlaybackCoordinator: NSObject, @preconcurrency VLCMediaPlayerDelegat
         elapsedSeconds = 0
         state = .idle
         #if os(iOS)
-            clearSystemPlaybackInfo()
+            MPNowPlayingInfoCenter.default().nowPlayingInfo = nil
             removeRemoteCommandTargets()
             try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
         #endif
     }
 
     func mediaPlayerStateChanged(_ newState: VLCMediaPlayerState) {
-        guard installedEngine == .vlc else { return }
+        guard installedEngine == .vlc, let vlcPlayer, vlcPlayer.state == newState else { return }
         switch newState {
-        case .playing:
-            isPlaying = true
-            vlcPlayer.rate = speed
-            if let pendingResumeMilliseconds {
-                vlcPlayer.time = VLCTime(number: NSNumber(value: pendingResumeMilliseconds))
-                self.pendingResumeMilliseconds = nil
+        case .playing, .paused:
+            isPlaying = newState == .playing
+            if isPlaying {
+                vlcPlayer.rate = speed
+                if let position = pendingVLCPosition {
+                    vlcPlayer.time = VLCTime(number: NSNumber(value: position * 1_000))
+                    pendingVLCPosition = nil
+                }
+                applyVLCTrackSelection()
             }
-            applyVLCTrackSelection()
             reportPlaybackStartedIfNeeded()
             updateSystemPlaybackInfo()
-        case .paused, .stopping:
+        case .stopping:
             isPlaying = false
             updateSystemPlaybackInfo()
         case .stopped:
@@ -275,13 +287,25 @@ final class PlaybackCoordinator: NSObject, @preconcurrency VLCMediaPlayerDelegat
     }
 
     func mediaPlayerTrackAdded(_ trackId: String, with trackType: VLCMedia.TrackType) {
-        guard installedEngine == .vlc else { return }
+        guard installedEngine == .vlc, isPlaying else { return }
         guard trackType == .audio || trackType == .text else { return }
         applyVLCTrackSelection()
     }
 }
 
 extension PlaybackCoordinator {
+    private func requestReload(_ kind: Reload) {
+        guard isPlaying else {
+            if pendingReload != .server { pendingReload = kind }
+            return
+        }
+        if kind == .server {
+            Task { await reload(preservingPosition: true) }
+        } else {
+            restartCurrentPlan(preservingPosition: true)
+        }
+    }
+
     private func reload(preservingPosition: Bool, allowDirectPlay: Bool = true) async {
         guard let item, let store else { return }
         let position = preservingPosition ? currentPositionSeconds : nil
@@ -296,7 +320,7 @@ extension PlaybackCoordinator {
                 for: item,
                 quality: quality,
                 audioStreamIndex: selectedAudioIndex,
-                subtitleStreamIndex: selectedSubtitleIndex,
+                subtitleStreamIndex: preservingPosition ? selectedSubtitleIndex ?? -1 : selectedSubtitleIndex,
                 allowDirectPlay: allowDirectPlay
             )
             guard loadID == thisLoadID, !Task.isCancelled else {
@@ -311,13 +335,14 @@ extension PlaybackCoordinator {
             }
             engineOverride = nil
             plan = nextPlan
-            resetPlaybackReporting()
+            didReportPlaybackStart = false
+            lastReportedSeconds = 0
             if selectedAudioIndex == nil {
                 selectedAudioIndex =
                     nextPlan.source.audioStreams.first(where: \.isDefault)?.index
                     ?? nextPlan.source.audioStreams.first?.index
             }
-            if selectedSubtitleIndex == nil {
+            if !preservingPosition, selectedSubtitleIndex == nil {
                 selectedSubtitleIndex =
                     nextPlan.source.subtitleStreams.first(where: { $0.isForced || $0.isDefault })?.index
             }
@@ -348,7 +373,11 @@ extension PlaybackCoordinator {
     @discardableResult
     private func install(_ plan: PlaybackPlan, position: Double) -> Bool {
         let nextEngine = targetEngine ?? plan.engine
-        activatePlaybackAudioSession()
+        #if os(iOS)
+            let audioSession = AVAudioSession.sharedInstance()
+            try? audioSession.setCategory(.playback, mode: .moviePlayback, policy: .longFormVideo, options: [])
+            try? audioSession.setActive(true)
+        #endif
         stopInstalledPlayback()
         elapsedSeconds = max(position, 0)
         state = .loading
@@ -389,9 +418,14 @@ extension PlaybackCoordinator {
                 closeLiveStreamIfNeeded(plan.source.liveStreamID)
                 return false
             }
+            let player = VLCMediaPlayer()
+            player.delegate = self
+            player.timeChangeUpdateInterval = 0.5
+            vlcPlayer = player
             installedEngine = .vlc
             media.addOption(":no-video-title-show")
             media.addOption(":avcodec-hw=videotoolbox")
+            pendingVLCPosition = position > 0 ? position : nil
             if let headerFields = plan.source.requiredHTTPHeaders {
                 if let userAgent = headerFields["User-Agent"] {
                     media.addOption(":http-user-agent=\(userAgent)")
@@ -409,12 +443,7 @@ extension PlaybackCoordinator {
             {
                 media.addOption(":sub-file=\(subtitleURL.absoluteString)")
             }
-            vlcPlayer.media = media
-            pendingResumeMilliseconds =
-                position > 0
-                ? Int32(clamping: Int(position * 1_000))
-                : nil
-            vlcPlayer.play()
+            player.media = media
             isPlaying = true
             startProgressUpdates()
             installRemoteCommandTargetsIfNeeded()
@@ -429,7 +458,7 @@ extension PlaybackCoordinator {
             let seconds = avPlayer?.currentTime().seconds ?? 0
             return seconds.isFinite ? max(seconds, 0) : 0
         case .vlc:
-            return max(Double(vlcPlayer.time.intValue) / 1_000, 0)
+            return max(Double(vlcPlayer?.time.intValue ?? 0) / 1_000, 0)
         case nil:
             return 0
         }
@@ -447,22 +476,25 @@ extension PlaybackCoordinator {
     }
 
     private func applyVLCTrackSelection() {
+        guard let vlcPlayer else { return }
         if let selectedAudioIndex,
             let streamIndex = audioStreams.firstIndex(where: { $0.index == selectedAudioIndex }),
-            vlcPlayer.audioTracks.indices.contains(streamIndex)
+            vlcPlayer.audioTracks.indices.contains(streamIndex),
+            !vlcPlayer.audioTracks[streamIndex].isSelectedExclusively
         {
             vlcPlayer.audioTracks[streamIndex].isSelectedExclusively = true
         }
 
         guard offlineSubtitleURL == nil, selectedSubtitle?.isExternal != true else { return }
         guard let selectedSubtitleIndex else {
-            vlcPlayer.deselectAllTextTracks()
+            if vlcPlayer.textTracks.contains(where: \.isSelected) { vlcPlayer.deselectAllTextTracks() }
             return
         }
         if let streamIndex = subtitleStreams.filter({ !$0.isExternal }).firstIndex(where: {
             $0.index == selectedSubtitleIndex
         }),
-            vlcPlayer.textTracks.indices.contains(streamIndex)
+            vlcPlayer.textTracks.indices.contains(streamIndex),
+            !vlcPlayer.textTracks[streamIndex].isSelectedExclusively
         {
             vlcPlayer.textTracks[streamIndex].isSelectedExclusively = true
         }
@@ -508,19 +540,6 @@ extension PlaybackCoordinator {
 }
 
 extension PlaybackCoordinator {
-    private func activatePlaybackAudioSession() {
-        #if os(iOS)
-            let audioSession = AVAudioSession.sharedInstance()
-            try? audioSession.setCategory(
-                .playback,
-                mode: .moviePlayback,
-                policy: .longFormVideo,
-                options: []
-            )
-            try? audioSession.setActive(true)
-        #endif
-    }
-
     private func startProgressUpdates() {
         elapsedSeconds = max(elapsedSeconds, currentPositionSeconds)
         progressTask = Task { @MainActor [weak self] in
@@ -536,11 +555,6 @@ extension PlaybackCoordinator {
                 self.updateSystemPlaybackInfo()
             }
         }
-    }
-
-    private func stopProgressUpdates() {
-        progressTask?.cancel()
-        progressTask = nil
     }
 
     private func startNativePlaybackReadinessUpdates(for playerItem: AVPlayerItem) {
@@ -583,11 +597,6 @@ extension PlaybackCoordinator {
         }
     }
 
-    private func stopPlaybackReadinessUpdates() {
-        playbackReadinessTask?.cancel()
-        playbackReadinessTask = nil
-    }
-
     private func startPlaybackEndedUpdates(for playerItem: AVPlayerItem) {
         playbackEndedTask = Task { @MainActor [weak self, weak playerItem] in
             guard let playerItem else { return }
@@ -605,34 +614,26 @@ extension PlaybackCoordinator {
         }
     }
 
-    private func stopPlaybackEndedUpdates() {
+    private func stopInstalledPlayback() {
+        progressTask?.cancel()
+        progressTask = nil
+        playbackReadinessTask?.cancel()
+        playbackReadinessTask = nil
         playbackEndedTask?.cancel()
         playbackEndedTask = nil
-    }
-
-    private func stopInstalledPlayback(releasingVLCPlayer: Bool = false) {
-        stopProgressUpdates()
-        stopPlaybackReadinessUpdates()
-        stopPlaybackEndedUpdates()
         avPlayer?.pause()
         avPlayer = nil
-        let wasUsingVLC = installedEngine == .vlc
         installedEngine = nil
-        pendingResumeMilliseconds = nil
+        pendingVLCPosition = nil
         isPlaying = false
 
-        guard wasUsingVLC else { return }
-        if releasingVLCPlayer {
-            vlcPlayer.delegate = nil
-            vlcPlayer.drawable = nil
-            let player = vlcPlayer
-            DispatchQueue.global(qos: .userInitiated).async {
-                player.stop()
-                player.media = nil
-            }
-        } else {
-            vlcPlayer.stop()
-            vlcPlayer.media = nil
+        guard let player = vlcPlayer else { return }
+        vlcPlayer = nil
+        player.delegate = nil
+        player.drawable = nil
+        DispatchQueue.global(qos: .userInitiated).async {
+            player.stop()
+            player.media = nil
         }
     }
 
@@ -733,9 +734,6 @@ extension PlaybackCoordinator {
             remoteCommandTargets.removeAll()
         }
 
-        private func clearSystemPlaybackInfo() {
-            MPNowPlayingInfoCenter.default().nowPlayingInfo = nil
-        }
     #endif
 
     private func seek(to seconds: Double) {
@@ -744,18 +742,13 @@ extension PlaybackCoordinator {
         case .native:
             avPlayer?.seek(to: CMTime(seconds: target, preferredTimescale: 600))
         case .vlc:
-            vlcPlayer.time = VLCTime(number: NSNumber(value: target * 1_000))
+            vlcPlayer?.time = VLCTime(number: NSNumber(value: target * 1_000))
         case nil:
             break
         }
         elapsedSeconds = target
         reportPlaybackProgress(force: true, readsPlayerPosition: false)
         updateSystemPlaybackInfo()
-    }
-
-    private func resetPlaybackReporting() {
-        didReportPlaybackStart = false
-        lastReportedSeconds = 0
     }
 
     private func reportPlaybackStartedIfNeeded() {

@@ -48,6 +48,7 @@ struct PixelButtonStyle: ButtonStyle {
             .textCase(.uppercase)
             .foregroundStyle(theme.ink)
             .padding(.horizontal, 16)
+            .padding(.vertical, 10)
             .frame(maxWidth: fillsWidth ? .infinity : nil, minHeight: 50)
             .background(
                 isEnabled
@@ -62,6 +63,7 @@ struct PixelButtonStyle: ButtonStyle {
 
 struct PixelOutlineButtonStyle: ButtonStyle {
     @Environment(GameBoyTheme.self) private var theme
+    @Environment(\.isEnabled) private var isEnabled
     var fillsWidth = true
 
     func makeBody(configuration: Configuration) -> some View {
@@ -69,10 +71,12 @@ struct PixelOutlineButtonStyle: ButtonStyle {
             .font(.pixel(.caption))
             .foregroundStyle(theme.ink)
             .padding(.horizontal, 4)
+            .padding(.vertical, 8)
             .frame(maxWidth: fillsWidth ? .infinity : nil, minHeight: 44)
             .background(configuration.isPressed ? theme.screen : theme.panel)
             .overlay { PixelFrame() }
             .contentShape(Rectangle())
+            .opacity(isEnabled ? 1 : theme.disabledControlOpacity)
     }
 }
 
@@ -85,7 +89,8 @@ struct PixelCompactButtonStyle: ButtonStyle {
             .font(.pixel(.caption2))
             .foregroundStyle(theme.ink)
             .padding(.horizontal, 10)
-            .frame(minHeight: 42)
+            .padding(.vertical, 8)
+            .frame(minWidth: 44, minHeight: 44)
             .background(
                 !isEnabled
                     ? theme.screen
@@ -93,6 +98,7 @@ struct PixelCompactButtonStyle: ButtonStyle {
             )
             .overlay { PixelFrame() }
             .contentShape(Rectangle())
+            .opacity(isEnabled ? 1 : theme.disabledControlOpacity)
     }
 }
 

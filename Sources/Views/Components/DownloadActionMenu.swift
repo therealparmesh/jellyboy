@@ -16,7 +16,7 @@ struct DownloadActionMenu: View {
             Text("...")
                 .font(.pixel(.headline))
                 .foregroundStyle(theme.accent)
-                .frame(width: 44, height: 44)
+                .frame(width: 50, height: 50)
                 .background(theme.panel)
                 .overlay { PixelFrame() }
                 .contentShape(Rectangle())

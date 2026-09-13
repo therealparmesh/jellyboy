@@ -4,7 +4,7 @@ title: jellyboy Support
 
 # jellyboy support
 
-_Last updated: August 30, 2026_
+_Last updated: September 12, 2026_
 
 ## Contact
 
@@ -26,6 +26,10 @@ The library picker uses the names and order configured for the signed-in Jellyfi
 
 ## Playback and Live TV
 
+Video starts with the entire picture fitted against black. Tap to show or hide the controls. During playback they fade away after four idle seconds; they stay available while paused, using a menu or the AirPlay picker, or using VoiceOver. The expand button fills the screen by cropping the picture's edges; tap it again to restore the entire picture. Both modes work in portrait and landscape. Audio controls stay visible.
+
+Changing quality preserves your playback position, pause state, and subtitle choice, including Off. While paused, quality and track changes take effect when you press Play.
+
 Maximum quality first asks Jellyfin for a direct source with Swiftfin's 360 Mbps ceiling. jellyboy uses Apple's player for compatible media and VLCKit for additional formats. If local playback fails, it asks Jellyfin for a remux or transcode. Lower quality limits intentionally allow server transcoding.
 
 jellyboy reports online playback progress to the selected server. Reopening a partially watched movie or episode resumes from Jellyfin's saved position, and series pages show the server's current Next Up episode.
@@ -36,7 +40,7 @@ For AirPlay video, choose media that uses the AV engine. VLC-only media may need
 
 ## Audio and subtitles
 
-Audio, subtitle, speed, and quality selectors appear in the player when options are available. Text subtitles can be selected directly. Some bitmap subtitle formats require Jellyfin to burn them into a converted stream.
+Tap the video to reveal audio, subtitle, speed, and quality selectors when options are available. Text subtitles can be selected directly. Some bitmap subtitle formats require Jellyfin to burn them into a converted stream.
 
 ## Downloads
 

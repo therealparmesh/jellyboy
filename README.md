@@ -24,6 +24,7 @@ jellyboy is not affiliated with, endorsed by, or maintained by the Jellyfin proj
 - The player reports the real method and engine (`DIRECT`, `DIRECT STREAM`, or `TRANSCODE`, plus `AV` or `VLC`) rather than labeling every channel only as “live.”
 - Playback start, position, pause, seek, and stop events are reported to the selected Jellyfin server. Movies and episodes resume from Jellyfin's saved position, and series show Jellyfin's current `NEXT UP` episode.
 - Quality, speed, audio, and subtitle selectors use the same in-app menu component. Embedded and external text subtitles are supported; Jellyfin can burn bitmap subtitles such as PGS when conversion is required.
+- Video starts fitted to the screen with black bars and hidden controls. Tap to reveal controls; they fade after four seconds without interaction and stay available while paused, using menus or AirPlay, or using VoiceOver. The expand button switches between fitting the entire picture and filling the screen with cropped edges in either orientation. Audio controls remain visible.
 - iOS/iPadOS background audio, Lock Screen/Control Center play-pause, seeking, and 10-second skip commands are enabled. Video AirPlay is available on the native AV path; VLC-only media may require Jellyfin conversion before an Apple TV can accept it.
 
 ## Library and offline media

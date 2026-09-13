@@ -6,15 +6,18 @@ import SwiftUI
 
     struct NativePlayerSurface: UIViewRepresentable {
         let player: AVPlayer
+        let fillsScreen: Bool
 
         func makeUIView(context: Context) -> NativePlayerView {
             let view = NativePlayerView()
             view.playerLayer.player = player
+            view.playerLayer.videoGravity = fillsScreen ? .resizeAspectFill : .resizeAspect
             return view
         }
 
         func updateUIView(_ uiView: NativePlayerView, context: Context) {
             uiView.playerLayer.player = player
+            uiView.playerLayer.videoGravity = fillsScreen ? .resizeAspectFill : .resizeAspect
         }
     }
 
@@ -25,7 +28,6 @@ import SwiftUI
             guard let layer = layer as? AVPlayerLayer else {
                 preconditionFailure("NativePlayerView must use AVPlayerLayer")
             }
-            layer.videoGravity = .resizeAspect
             return layer
         }
     }
@@ -34,15 +36,18 @@ import SwiftUI
 
     struct NativePlayerSurface: NSViewRepresentable {
         let player: AVPlayer
+        let fillsScreen: Bool
 
         func makeNSView(context: Context) -> NativePlayerView {
             let view = NativePlayerView()
             view.playerLayer.player = player
+            view.playerLayer.videoGravity = fillsScreen ? .resizeAspectFill : .resizeAspect
             return view
         }
 
         func updateNSView(_ nsView: NativePlayerView, context: Context) {
             nsView.playerLayer.player = player
+            nsView.playerLayer.videoGravity = fillsScreen ? .resizeAspectFill : .resizeAspect
         }
     }
 

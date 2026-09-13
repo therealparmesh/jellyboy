@@ -12,7 +12,7 @@ The Red and Blue Game Boy Color compatibility mappings are verified against Same
 - Text uses jellyboy's original variable-width, mostly 5 by 7 glyph constructions. Narrow glyphs use their own compact advances, avoiding oversized gaps around `i` and `l` on high-density Apple displays. Menu rows still use two tile rows, matching the source interaction rhythm.
 - A text box uses an original stepped double-track frame and plain interior. jellyboy scales that structure to accessible touch targets rather than adding nested ornamental frames or cartridge chrome.
 - The active menu row uses the filled right arrow; inactive rows reserve the same leading cell without inventing checkmarks.
-- Menus replace or dismiss immediately. Cursor changes and pressed-state inversion provide feedback. Modern slides, springs, fades, and background dimming are excluded.
+- Menus replace or dismiss immediately. Cursor changes and pressed-state inversion provide feedback. Playback controls fade in on a tap and fade out after four idle seconds; Reduce Motion disables this fade. Menu slides, springs, and background dimming are excluded.
 - The interface applies the selected version's CGB compatibility background palette directly as RGB555 values.
 
 ## Palette data

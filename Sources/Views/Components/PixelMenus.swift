@@ -26,6 +26,7 @@ struct PixelSelectorLabel: View {
                     .lineLimit(1)
                     .minimumScaleFactor(0.65)
             }
+            .fixedSize(horizontal: false, vertical: true)
             Spacer(minLength: 4)
             if showsDisclosure {
                 Text("▼")
@@ -35,6 +36,7 @@ struct PixelSelectorLabel: View {
         }
         .foregroundStyle(theme.ink)
         .padding(.horizontal, 7)
+        .padding(.vertical, 8)
         .frame(maxWidth: .infinity, minHeight: 52, alignment: .leading)
         .background(theme.panel)
         .overlay { PixelFrame() }
@@ -64,6 +66,7 @@ struct PixelChoiceMenu: View {
                 HStack {
                     Text(title.uppercased())
                         .font(.pixel(.headline))
+                        .fixedSize(horizontal: false, vertical: true)
                     Spacer()
                     Button("BACK", action: onDismiss)
                         .buttonStyle(PixelCompactButtonStyle())
@@ -81,10 +84,12 @@ struct PixelChoiceMenu: View {
                                     Text(option.title.uppercased())
                                         .font(.pixel(.callout))
                                         .multilineTextAlignment(.leading)
+                                        .fixedSize(horizontal: false, vertical: true)
                                     Spacer(minLength: 0)
                                 }
                                 .foregroundStyle(theme.ink)
                                 .padding(.horizontal, 8)
+                                .padding(.vertical, 10)
                                 .frame(maxWidth: .infinity, minHeight: 52, alignment: .leading)
                                 .background(theme.panel)
                                 .contentShape(Rectangle())
@@ -125,6 +130,9 @@ struct PixelConfirmationDialog: View {
         ZStack {
             Color.clear
                 .ignoresSafeArea()
+                .contentShape(Rectangle())
+                .onTapGesture(perform: onDismiss)
+                .accessibilityHidden(true)
 
             VStack(alignment: .leading, spacing: 14) {
                 HStack(alignment: .top, spacing: 9) {
@@ -140,13 +148,12 @@ struct PixelConfirmationDialog: View {
 
                 HStack(spacing: 9) {
                     Button("CANCEL", action: onDismiss)
-                        .buttonStyle(PixelOutlineButtonStyle())
                     Button(actionTitle.uppercased()) {
                         onConfirm()
                         onDismiss()
                     }
-                    .buttonStyle(PixelButtonStyle())
                 }
+                .buttonStyle(PixelButtonStyle())
             }
             .foregroundStyle(theme.ink)
             .frame(maxWidth: 420)
