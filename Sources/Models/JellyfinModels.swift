@@ -111,10 +111,12 @@ struct MediaSource: Codable, Hashable, Sendable {
 struct MediaUserData: Codable, Hashable, Sendable {
     let playedPercentage: Double?
     let playbackPositionTicks: Int64?
+    var isFavorite: Bool? = nil
 
     enum CodingKeys: String, CodingKey {
         case playedPercentage = "PlayedPercentage"
         case playbackPositionTicks = "PlaybackPositionTicks"
+        case isFavorite = "IsFavorite"
     }
 }
 
@@ -133,6 +135,8 @@ struct MediaItem: Codable, Hashable, Identifiable, Sendable {
     let parentIndexNumber: Int?
     let indexNumber: Int?
     let mediaSources: [MediaSource]?
+    let number: String?
+    let currentProgram: LiveTVProgram?
 
     enum CodingKeys: String, CodingKey {
         case id = "Id"
@@ -149,6 +153,8 @@ struct MediaItem: Codable, Hashable, Identifiable, Sendable {
         case parentIndexNumber = "ParentIndexNumber"
         case indexNumber = "IndexNumber"
         case mediaSources = "MediaSources"
+        case number = "Number"
+        case currentProgram = "CurrentProgram"
     }
 
     init(
@@ -165,7 +171,9 @@ struct MediaItem: Codable, Hashable, Identifiable, Sendable {
         seriesID: String? = nil,
         parentIndexNumber: Int? = nil,
         indexNumber: Int? = nil,
-        mediaSources: [MediaSource]? = nil
+        mediaSources: [MediaSource]? = nil,
+        number: String? = nil,
+        currentProgram: LiveTVProgram? = nil
     ) {
         self.id = id
         self.name = name
@@ -181,6 +189,8 @@ struct MediaItem: Codable, Hashable, Identifiable, Sendable {
         self.parentIndexNumber = parentIndexNumber
         self.indexNumber = indexNumber
         self.mediaSources = mediaSources
+        self.number = number
+        self.currentProgram = currentProgram
     }
 
     var isSeries: Bool { type.caseInsensitiveCompare("Series") == .orderedSame }
@@ -188,15 +198,20 @@ struct MediaItem: Codable, Hashable, Identifiable, Sendable {
     var isAudio: Bool { type.caseInsensitiveCompare("Audio") == .orderedSame }
     var isLiveChannel: Bool { type.caseInsensitiveCompare("TvChannel") == .orderedSame }
     var mediaKind: String {
-        if isSeries { return "SERIES" }
-        if isEpisode { return "EPISODE" }
-        if isAudio { return "AUDIO" }
-        if isLiveChannel { return "LIVE TV" }
-        return "MOVIE"
+        switch type.lowercased() {
+        case "movie": "MOVIE"
+        case "series": "SERIES"
+        case "episode": "EPISODE"
+        case "audio": "AUDIO"
+        case "tvchannel": "LIVE TV"
+        case "musicvideo": "MUSIC VIDEO"
+        case "video": "VIDEO"
+        default: "MEDIA"
+        }
     }
     var imageTag: String? { imageTags?["Primary"] }
-    var resumeTicks: Int64 { userData?.playbackPositionTicks ?? 0 }
-    var progress: Double { min(max((userData?.playedPercentage ?? 0) / 100, 0), 1) }
+    var resumeTicks: Int64 { isLiveChannel ? 0 : max(userData?.playbackPositionTicks ?? 0, 0) }
+    var progress: Double { isLiveChannel ? 0 : min(max((userData?.playedPercentage ?? 0) / 100, 0), 1) }
 
     var durationText: String? {
         guard let runTimeTicks, runTimeTicks > 0 else { return nil }
@@ -302,14 +317,22 @@ extension MediaItem {
             seriesID: "demo-series-2", parentIndexNumber: 1, indexNumber: 2),
     ]
 
-    static let sampleLiveTV: [MediaItem] = [
-        MediaItem(
-            id: "demo-live-1", name: "Channel 8", type: "TvChannel",
-            overview: "Local weather, tiny news, and late-night movies."),
-        MediaItem(
-            id: "demo-live-2", name: "Moon TV", type: "TvChannel",
-            overview: "A sample live channel with no tuner attached."),
-    ]
+    static var sampleLiveTV: [MediaItem] {
+        let now = Date()
+        let program = LiveTVProgram.samples(on: now).first { $0.isAiring(at: now) }
+        return [
+            MediaItem(
+                id: "demo-live-1", name: "Channel 8", type: "TvChannel",
+                overview: "Local weather, tiny news, and late-night movies.",
+                number: "8",
+                currentProgram: program),
+            MediaItem(
+                id: "demo-live-2", name: "Moon TV", type: "TvChannel",
+                overview: "A sample live channel with no tuner attached.",
+                number: "12",
+                currentProgram: program),
+        ]
+    }
 }
 
 extension MediaLibrary {

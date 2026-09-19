@@ -16,6 +16,7 @@ struct EpisodeListView: View {
 
     @Environment(GameBoyTheme.self) private var theme
     @State private var state: EpisodeLoadState = .idle
+    @State private var reload = 0
 
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
@@ -25,7 +26,7 @@ struct EpisodeListView: View {
 
             content
         }
-        .task(id: "\(series.id)-\(store.playbackRevision)") { await loadEpisodes() }
+        .task(id: "\(series.id)-\(store.playbackRevision)-\(reload)") { await loadEpisodes() }
     }
 
     @ViewBuilder
@@ -44,10 +45,8 @@ struct EpisodeListView: View {
         case .failed(let message):
             VStack(spacing: 12) {
                 Text(message)
-                Button("TRY AGAIN") {
-                    Task { await loadEpisodes() }
-                }
-                .buttonStyle(PixelButtonStyle(fillsWidth: false))
+                Button("TRY AGAIN") { reload &+= 1 }
+                    .buttonStyle(PixelButtonStyle(fillsWidth: false))
             }
             .font(.pixel(.caption))
             .foregroundStyle(theme.ink)
@@ -91,6 +90,8 @@ struct EpisodeListView: View {
             .buttonStyle(.plain)
             .frame(maxWidth: .infinity, alignment: .leading)
 
+            FavoriteButton(item: episode, store: store)
+
             if !store.isDemo {
                 DownloadActionMenu(
                     item: episode,
@@ -115,6 +116,7 @@ struct EpisodeListView: View {
         } catch is CancellationError {
             return
         } catch {
+            guard !Task.isCancelled else { return }
             state = .failed(
                 (error as? LocalizedError)?.errorDescription ?? "EPISODES COULDN'T LOAD."
             )
@@ -133,21 +135,14 @@ private struct EpisodeRow: View {
                 Text([episode.episodeCode, episode.name.uppercased()].compactMap { $0 }.joined(separator: " // "))
                     .font(.pixel(.callout))
                     .lineLimit(2)
-                if let duration = episode.durationText {
-                    Text(duration)
-                        .font(.pixel(.caption2))
-                        .foregroundStyle(theme.accent)
-                }
+                Text(
+                    [episode.durationText, episode.resumeTicks > 0 ? "RESUME" : "PLAY"]
+                        .compactMap { $0 }.joined(separator: " // ")
+                )
+                .font(.pixel(.caption2))
+                .foregroundStyle(theme.accent)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
-            Text(episode.resumeTicks > 0 ? "RESUME" : "PLAY")
-                .font(.pixel(.caption2))
-                .foregroundStyle(theme.panel)
-                .padding(.horizontal, 8)
-                .frame(minHeight: 34)
-                .background(theme.accent)
-                .overlay { PixelFrame() }
-                .fixedSize(horizontal: true, vertical: false)
         }
         .foregroundStyle(theme.ink)
         .pixelPanel(padding: 12)

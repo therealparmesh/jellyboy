@@ -47,25 +47,29 @@ struct PosterImage: View {
             imageData = nil
             didFail = false
             do {
+                let data: Data
                 if let localURL {
-                    let data = try await Task.detached(priority: .utility) {
+                    data = try await Task.detached(priority: .utility) {
                         try Data(contentsOf: localURL, options: .mappedIfSafe)
                     }.value
-                    try Task.checkCancellation()
-                    imageData = data
                 } else if let request {
-                    let (data, response) = try await URLSession.shared.data(for: request)
+                    let (downloaded, response) = try await URLSession.shared.data(for: request)
                     guard let response = response as? HTTPURLResponse,
                         (200..<300).contains(response.statusCode)
                     else {
                         throw URLError(.badServerResponse)
                     }
-                    guard !data.isEmpty else { throw URLError(.zeroByteResource) }
-                    imageData = data
+                    guard !downloaded.isEmpty else { throw URLError(.zeroByteResource) }
+                    data = downloaded
+                } else {
+                    return
                 }
+                try Task.checkCancellation()
+                imageData = data
             } catch is CancellationError {
                 return
             } catch {
+                guard !Task.isCancelled else { return }
                 didFail = true
             }
         }

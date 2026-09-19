@@ -4,7 +4,7 @@ title: jellyboy Privacy Policy
 
 # jellyboy privacy policy
 
-_Effective date: August 30, 2026_
+_Effective date: September 18, 2026_
 
 ## Summary
 
@@ -12,7 +12,7 @@ The jellyboy developer does not collect your information. jellyboy has no develo
 
 ## Your Jellyfin server
 
-jellyboy connects directly to the Jellyfin server address you choose. Your server receives the sign-in and media requests needed to provide its service, including your username, password during sign-in, access token after sign-in, playback position and selected tracks, download choices, device identifier, IP address, and other standard network information. The server operator's privacy and retention practices apply to that traffic.
+jellyboy connects directly to the Jellyfin server address you choose. Your server receives the sign-in and media requests needed to provide its service, including your username, password during sign-in, access token after sign-in, playback position and selected tracks, favorites, TV guide requests, download choices, device identifier, IP address, and other standard network information. The server operator's privacy and retention practices apply to that traffic.
 
 Your password and access token are never sent to the jellyboy developer. Use a server you trust and HTTPS whenever traffic leaves a trusted local network. A server using plain HTTP does not encrypt traffic in transit.
 
@@ -20,7 +20,7 @@ Your password and access token are never sent to the jellyboy developer. Use a s
 
 jellyboy stores the active server session in the operating system Keychain. Up to three server addresses and your selected color palette are stored in local app settings. Server history does not contain usernames, passwords, access tokens, queries, or fragments.
 
-Artwork may be retained temporarily by the operating system's network cache. Downloaded media, selected text subtitles, and download records are stored in app-private storage. Download records exclude access tokens, authorization headers, server file paths, and transcode URLs.
+Artwork may be retained temporarily by the operating system's network cache. Downloaded media, selected text subtitles, and download records are stored in app-private storage. Download records exclude access tokens, authorization headers, server file paths, transcode URLs, and subtitle delivery URLs.
 
 Use **Settings → Change Server** to remove the active saved login. Remove one download or all downloads from the Offline entry. Uninstalling removes app-private media and settings; the operating system may retain Keychain items across reinstall.
 

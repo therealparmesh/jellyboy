@@ -1,6 +1,6 @@
 import Foundation
 
-enum PlaybackQuality: Int, Codable, Identifiable, Sendable {
+enum PlaybackQuality: Int, Codable, Sendable {
     case maximum = 360_000_000
     case mbps120 = 120_000_000
     case mbps80 = 80_000_000
@@ -25,7 +25,6 @@ enum PlaybackQuality: Int, Codable, Identifiable, Sendable {
     case kbps96 = 96_000
     case kbps64 = 64_000
 
-    var id: Int { rawValue }
     var maximumBitrate: Int { rawValue }
 
     var title: String {
@@ -95,24 +94,7 @@ struct PlaybackPlan: Sendable {
     let source: PlaybackMediaSource
     let engine: PlaybackEngine
     let method: PlaybackMethod
-    let quality: PlaybackQuality
     let playSessionID: String?
-
-    init(
-        url: URL,
-        source: PlaybackMediaSource,
-        engine: PlaybackEngine,
-        method: PlaybackMethod,
-        quality: PlaybackQuality,
-        playSessionID: String? = nil
-    ) {
-        self.url = url
-        self.source = source
-        self.engine = engine
-        self.method = method
-        self.quality = quality
-        self.playSessionID = playSessionID
-    }
 }
 
 struct PlaybackProgressReport: Encodable, Sendable {
@@ -182,21 +164,21 @@ struct PlaybackInfoResponse: Decodable, Sendable {
 
 struct PlaybackMediaSource: Codable, Hashable, Sendable {
     let id: String?
-    let name: String?
     let container: String?
     let bitrate: Int?
     let supportsDirectPlay: Bool
     let supportsDirectStream: Bool
     let supportsTranscoding: Bool
-    let path: String?
-    let transcodingURL: String?
-    let requiredHTTPHeaders: [String: String]?
-    let liveStreamID: String?
-    let mediaStreams: [PlaybackMediaStream]
+    private(set) var path: String?
+    private(set) var transcodingURL: String?
+    private(set) var requiredHTTPHeaders: [String: String]?
+    private(set) var liveStreamID: String?
+    private(set) var mediaStreams: [PlaybackMediaStream]
+    let defaultAudioStreamIndex: Int?
+    let defaultSubtitleStreamIndex: Int?
 
     enum CodingKeys: String, CodingKey {
         case id = "Id"
-        case name = "Name"
         case container = "Container"
         case bitrate = "Bitrate"
         case supportsDirectPlay = "SupportsDirectPlay"
@@ -207,12 +189,13 @@ struct PlaybackMediaSource: Codable, Hashable, Sendable {
         case requiredHTTPHeaders = "RequiredHttpHeaders"
         case liveStreamID = "LiveStreamId"
         case mediaStreams = "MediaStreams"
+        case defaultAudioStreamIndex = "DefaultAudioStreamIndex"
+        case defaultSubtitleStreamIndex = "DefaultSubtitleStreamIndex"
     }
 
     init(from decoder: Decoder) throws {
         let values = try decoder.container(keyedBy: CodingKeys.self)
         id = try values.decodeIfPresent(String.self, forKey: .id)
-        name = try values.decodeIfPresent(String.self, forKey: .name)
         container = try values.decodeIfPresent(String.self, forKey: .container)
         bitrate = try values.decodeIfPresent(Int.self, forKey: .bitrate)
         supportsDirectPlay = try values.decodeIfPresent(Bool.self, forKey: .supportsDirectPlay) ?? false
@@ -223,34 +206,8 @@ struct PlaybackMediaSource: Codable, Hashable, Sendable {
         requiredHTTPHeaders = try values.decodeIfPresent([String: String].self, forKey: .requiredHTTPHeaders)
         liveStreamID = try values.decodeIfPresent(String.self, forKey: .liveStreamID)
         mediaStreams = try values.decodeIfPresent([PlaybackMediaStream].self, forKey: .mediaStreams) ?? []
-    }
-
-    init(
-        id: String?,
-        name: String?,
-        container: String?,
-        bitrate: Int?,
-        supportsDirectPlay: Bool,
-        supportsDirectStream: Bool,
-        supportsTranscoding: Bool,
-        path: String?,
-        transcodingURL: String?,
-        requiredHTTPHeaders: [String: String]?,
-        liveStreamID: String?,
-        mediaStreams: [PlaybackMediaStream]
-    ) {
-        self.id = id
-        self.name = name
-        self.container = container
-        self.bitrate = bitrate
-        self.supportsDirectPlay = supportsDirectPlay
-        self.supportsDirectStream = supportsDirectStream
-        self.supportsTranscoding = supportsTranscoding
-        self.path = path
-        self.transcodingURL = transcodingURL
-        self.requiredHTTPHeaders = requiredHTTPHeaders
-        self.liveStreamID = liveStreamID
-        self.mediaStreams = mediaStreams
+        defaultAudioStreamIndex = try values.decodeIfPresent(Int.self, forKey: .defaultAudioStreamIndex)
+        defaultSubtitleStreamIndex = try values.decodeIfPresent(Int.self, forKey: .defaultSubtitleStreamIndex)
     }
 
     var audioStreams: [PlaybackMediaStream] {
@@ -259,6 +216,19 @@ struct PlaybackMediaSource: Codable, Hashable, Sendable {
 
     var subtitleStreams: [PlaybackMediaStream] {
         mediaStreams.filter { $0.type.caseInsensitiveCompare("Subtitle") == .orderedSame }
+    }
+
+    var defaultAudioStream: PlaybackMediaStream? {
+        audioStreams.first { $0.index == defaultAudioStreamIndex }
+            ?? audioStreams.first(where: \.isDefault)
+            ?? audioStreams.first
+    }
+
+    var defaultSubtitleStream: PlaybackMediaStream? {
+        if let defaultSubtitleStreamIndex {
+            return subtitleStreams.first { $0.index == defaultSubtitleStreamIndex }
+        }
+        return subtitleStreams.first { $0.isForced || $0.isDefault }
     }
 
     var isAudioOnly: Bool {
@@ -294,20 +264,15 @@ struct PlaybackMediaSource: Codable, Hashable, Sendable {
     }
 
     var sanitizedForOfflineStorage: PlaybackMediaSource {
-        PlaybackMediaSource(
-            id: id,
-            name: name,
-            container: container,
-            bitrate: bitrate,
-            supportsDirectPlay: supportsDirectPlay,
-            supportsDirectStream: supportsDirectStream,
-            supportsTranscoding: supportsTranscoding,
-            path: nil,
-            transcodingURL: nil,
-            requiredHTTPHeaders: nil,
-            liveStreamID: nil,
-            mediaStreams: mediaStreams
-        )
+        var source = self
+        source.path = nil
+        source.transcodingURL = nil
+        source.requiredHTTPHeaders = nil
+        source.liveStreamID = nil
+        for index in source.mediaStreams.indices {
+            source.mediaStreams[index].deliveryURL = nil
+        }
+        return source
     }
 }
 
@@ -321,7 +286,7 @@ struct PlaybackMediaStream: Codable, Hashable, Identifiable, Sendable {
     let isDefault: Bool
     let isForced: Bool
     let isExternal: Bool
-    let deliveryURL: String?
+    fileprivate(set) var deliveryURL: String?
 
     var id: String { "\(type)-\(index)" }
 
@@ -516,22 +481,23 @@ struct PlaybackDeviceProfile: Encodable {
     private static let vlcDirectPlayProfiles = [
         DirectPlayProfile(
             container: nil,
-            audioCodec: "aac,ac3,alac,amr_nb,amr_wb,dts,eac3,flac,mp1,mp2,mp3,nellymoser,opus,"
-                + "pcm_alaw,pcm_bluray,pcm_dvd,pcm_mulaw,pcm_s16be,pcm_s16le,pcm_s24be,pcm_s24le,"
-                + "pcm_u8,speex,truehd,vorbis,wavpack,wmalossless,wmapro,wmav1,wmav2",
+            audioCodec: vlcAudioCodecs,
             videoCodec: "dirac,dv,ffv1,flv1,h261,h263,h264,hevc,mjpeg,mpeg1video,mpeg2video,mpeg4,"
                 + "msmpeg4v1,msmpeg4v2,msmpeg4v3,prores,theora,vc1,vp8,vp9,wmv1,wmv2,wmv3",
             type: "Video"
         ),
         DirectPlayProfile(
             container: nil,
-            audioCodec: "aac,ac3,alac,amr_nb,amr_wb,dts,eac3,flac,mp1,mp2,mp3,nellymoser,opus,"
-                + "pcm_alaw,pcm_bluray,pcm_dvd,pcm_mulaw,pcm_s16be,pcm_s16le,pcm_s24be,pcm_s24le,"
-                + "pcm_u8,speex,truehd,vorbis,wavpack,wmalossless,wmapro,wmav1,wmav2",
+            audioCodec: vlcAudioCodecs,
             videoCodec: nil,
             type: "Audio"
         ),
     ]
+
+    private static let vlcAudioCodecs =
+        "aac,ac3,alac,amr_nb,amr_wb,dts,eac3,flac,mp1,mp2,mp3,nellymoser,opus,"
+        + "pcm_alaw,pcm_bluray,pcm_dvd,pcm_mulaw,pcm_s16be,pcm_s16le,pcm_s24be,pcm_s24le,"
+        + "pcm_u8,speex,truehd,vorbis,wavpack,wmalossless,wmapro,wmav1,wmav2"
 
     private static let streamingSubtitleProfiles =
         [

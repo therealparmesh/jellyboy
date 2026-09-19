@@ -8,11 +8,12 @@ struct LibraryView: View {
     let store: AppStore
 
     @Environment(GameBoyTheme.self) private var theme
+    @Environment(\.scenePhase) private var scenePhase
     @State private var query = ""
-    @State private var showsSettings = false
     @State private var showsClearAllConfirmation = false
     @State private var showsShelfMenu = false
     @State private var selectedShelfID: String?
+    @State private var favoritesOnly = false
 
     private let contentWidth: CGFloat = 1_100
     private let columns = [
@@ -66,10 +67,19 @@ struct LibraryView: View {
     }
 
     private var visibleItems: [MediaItem] {
-        let trimmed = query.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty else { return shelfItems }
-        return shelfItems.filter { $0.name.localizedCaseInsensitiveContains(trimmed) }
+        let search = searchQuery
+        let items = shelfItems.filter { item in
+            (!favoritesOnly || store.isFavorite(item))
+                && (search.isEmpty || item.name.localizedCaseInsensitiveContains(search)
+                    || (item.isLiveChannel
+                        && (item.currentProgram?.name.localizedCaseInsensitiveContains(search) == true
+                            || item.number?.localizedCaseInsensitiveContains(search) == true)))
+        }
+        guard selectedShelfID == Self.liveTVShelfID else { return items }
+        return items.filter { store.isFavorite($0) } + items.filter { !store.isFavorite($0) }
     }
+
+    private var searchQuery: String { query.trimmingCharacters(in: .whitespacesAndNewlines) }
 
     private var activeState: AppStore.LibraryState {
         if let selectedLibrary { return store.state(for: selectedLibrary) }
@@ -81,20 +91,39 @@ struct LibraryView: View {
     }
 
     var body: some View {
-        NavigationStack {
+        let items = visibleItems
+        return NavigationStack {
             ZStack {
                 theme.screen.ignoresSafeArea()
 
                 VStack(spacing: 0) {
-                    libraryHeader
-                        .frame(maxWidth: .infinity)
-                        .padding(.top, 16)
-                        .padding(.bottom, 14)
+                    LibraryHeader(
+                        store: store,
+                        isOffline: selectedShelfID == Self.offlineShelfID,
+                        onClear: { showsClearAllConfirmation = true },
+                        onRefresh: { await reloadShelf(force: true) }
+                    )
+                    .frame(maxWidth: .infinity)
+                    .padding(.top, 16)
+                    .padding(.bottom, 14)
 
                     ScrollView {
                         VStack(alignment: .leading, spacing: 22) {
-                            statusPanel
-                            libraryContent
+                            statusPanel(itemCount: items.count)
+                            if selectedLibrary != nil || selectedShelfID == Self.liveTVShelfID {
+                                Toggle("FAVORITES ONLY", isOn: $favoritesOnly)
+                                    .font(.pixel(.caption))
+                                    .tint(theme.accent)
+                                    .foregroundStyle(theme.ink)
+                                    .pixelPanel(padding: 12)
+                                    .accessibilityIdentifier("library.favorites")
+                            }
+                            if case .failed(let message) = activeState, !items.isEmpty {
+                                PixelStateView(title: "REFRESH FAILED", detail: message, actionTitle: "TRY AGAIN") {
+                                    Task { await reloadShelf(force: true) }
+                                }
+                            }
+                            libraryContent(items: items)
                         }
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .padding(.bottom, 18)
@@ -103,9 +132,13 @@ struct LibraryView: View {
                         await reloadShelf(force: true)
                     }
 
-                    PixelSearchField(text: $query)
-                        .frame(maxWidth: .infinity)
-                        .padding(.bottom, 12)
+                    PixelSearchField(
+                        text: $query,
+                        prompt: selectedShelfID == Self.liveTVShelfID
+                            ? "SEARCH CHANNELS OR PROGRAMS" : "SEARCH THIS LIBRARY"
+                    )
+                    .frame(maxWidth: .infinity)
+                    .padding(.bottom, 12)
                 }
                 .frame(maxWidth: contentWidth)
                 .padding(.horizontal, 16)
@@ -118,6 +151,7 @@ struct LibraryView: View {
                         onSelect: { value in
                             selectedShelfID = value
                             query = ""
+                            favoritesOnly = false
                             showsShelfMenu = false
                         },
                         onDismiss: { showsShelfMenu = false }
@@ -142,81 +176,23 @@ struct LibraryView: View {
                 await store.loadLibraries()
                 selectDefaultShelf()
             }
-            .task(id: selectedShelfID) {
-                await reloadShelf(force: false)
+            .task(id: "\(selectedShelfID ?? "")-\(scenePhase)") {
+                await refreshActiveShelf()
             }
             .onChange(of: store.libraries) { _, _ in
                 selectDefaultShelf()
             }
         }
-        #if os(iOS)
-            .fullScreenCover(isPresented: $showsSettings) {
-                SettingsView(store: store)
-                .environment(theme)
-            }
-        #endif
     }
 
-    private var libraryHeader: some View {
-        ViewThatFits(in: .horizontal) {
-            HStack(spacing: 8) {
-                libraryTitle.fixedSize(horizontal: true, vertical: false)
-                Spacer(minLength: 4)
-                libraryActions.fixedSize(horizontal: true, vertical: false)
-            }
-            VStack(alignment: .leading, spacing: 12) {
-                libraryTitle
-                libraryActions
-            }
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .foregroundStyle(theme.ink)
-        .pixelPanel(padding: 10)
-    }
+}
 
-    private var libraryTitle: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            Text("jellyboy")
-                .font(.pixel(.headline))
-            Text("TINY JELLYFIN PLAYER")
-                .font(.pixel(.caption2))
-                .foregroundStyle(theme.accent)
-        }
-    }
-
-    private var libraryActions: some View {
-        HStack(spacing: 8) {
-            if selectedShelfID == Self.offlineShelfID {
-                Button("CLEAR") { showsClearAllConfirmation = true }
-                    .buttonStyle(PixelCompactButtonStyle())
-                    .disabled(store.downloads.records.isEmpty && store.downloads.phases.isEmpty)
-                    .accessibilityLabel("Clear all downloads")
-            } else {
-                Button("REFRESH") {
-                    Task { await reloadShelf(force: true) }
-                }
-                .buttonStyle(PixelCompactButtonStyle())
-                .accessibilityLabel("Refresh current library")
-            }
-
-            #if os(macOS)
-                SettingsLink {
-                    Text("SETTINGS")
-                }
-                .buttonStyle(PixelCompactButtonStyle())
-            #else
-                Button("SETTINGS") { showsSettings = true }
-                    .buttonStyle(PixelCompactButtonStyle())
-                    .accessibilityLabel("Settings")
-            #endif
-        }
-    }
-
-    private var statusPanel: some View {
+extension LibraryView {
+    private func statusPanel(itemCount: Int) -> some View {
         HStack(spacing: 12) {
             PixelCursor(isVisible: true)
             VStack(alignment: .leading, spacing: 6) {
-                Text("\(shelfTitle) // \(itemCountText)")
+                Text("\(shelfTitle) // \(itemCountText(itemCount))")
                     .font(.pixel(.callout))
                     .lineLimit(2)
                 Text(statusDetail)
@@ -252,36 +228,44 @@ struct LibraryView: View {
     }
 
     @ViewBuilder
-    private var libraryContent: some View {
+    private func libraryContent(items: [MediaItem]) -> some View {
         switch activeState {
-        case .idle where visibleItems.isEmpty,
-            .loading where visibleItems.isEmpty:
+        case .idle where items.isEmpty,
+            .loading where items.isEmpty:
             PixelStateView(
                 title: selectedShelfID == nil ? "LOADING LIBRARIES..." : "LOADING \(shelfTitle)...",
                 detail: "ASKING YOUR SERVER FOR TITLES.",
                 showsProgress: true
             )
 
-        case .failed(let message) where visibleItems.isEmpty:
+        case .failed(let message) where items.isEmpty:
             PixelStateView(title: "CONNECTION FAILED", detail: message, actionTitle: "TRY AGAIN") {
                 Task { await reloadShelf(force: true) }
             }
 
         default:
-            if visibleItems.isEmpty {
+            if items.isEmpty {
                 PixelStateView(
-                    title: query.isEmpty ? "EMPTY LIBRARY" : "NO MATCH",
+                    title: !searchQuery.isEmpty ? "NO MATCH" : (favoritesOnly ? "NO FAVORITES" : "EMPTY LIBRARY"),
                     detail: emptyLibraryMessage
                 )
+            } else if selectedShelfID == Self.liveTVShelfID {
+                TimelineView(.periodic(from: .now, by: 60)) { context in
+                    LazyVStack(spacing: 14) {
+                        ForEach(items) { channel in
+                            LiveTVChannelRow(channel: channel, store: store, date: context.date)
+                        }
+                    }
+                }
             } else {
-                mediaGrid
+                mediaGrid(items: items)
             }
         }
     }
 
-    private var mediaGrid: some View {
+    private func mediaGrid(items: [MediaItem]) -> some View {
         LazyVGrid(columns: columns, spacing: 16) {
-            ForEach(visibleItems) { item in
+            ForEach(items) { item in
                 mediaLink(for: item)
             }
         }
@@ -309,7 +293,8 @@ struct LibraryView: View {
     }
 
     private var emptyLibraryMessage: String {
-        guard query.isEmpty else { return "TRY ANOTHER SEARCH." }
+        guard searchQuery.isEmpty else { return "TRY ANOTHER SEARCH." }
+        if favoritesOnly { return "TURN OFF THE FILTER AND USE A HEART TO ADD A FAVORITE." }
         switch selectedShelfID {
         case Self.liveTVShelfID: return "NO LIVE TV CHANNELS WERE FOUND."
         case Self.offlineShelfID: return "DOWNLOAD A TITLE TO PLAY WITHOUT THE SERVER."
@@ -318,14 +303,14 @@ struct LibraryView: View {
         }
     }
 
-    private var itemCountText: String {
+    private func itemCountText(_ count: Int) -> String {
         let noun: String
         switch selectedShelfID {
-        case Self.liveTVShelfID: noun = visibleItems.count == 1 ? "CHANNEL" : "CHANNELS"
-        case Self.offlineShelfID: noun = visibleItems.count == 1 ? "DOWNLOAD" : "DOWNLOADS"
-        default: noun = visibleItems.count == 1 ? "ITEM" : "ITEMS"
+        case Self.liveTVShelfID: noun = count == 1 ? "CHANNEL" : "CHANNELS"
+        case Self.offlineShelfID: noun = count == 1 ? "DOWNLOAD" : "DOWNLOADS"
+        default: noun = count == 1 ? "ITEM" : "ITEMS"
         }
-        return "\(visibleItems.count) \(noun)"
+        return "\(count) \(noun)"
     }
 
     private func reloadShelf(force: Bool) async {
@@ -335,6 +320,16 @@ struct LibraryView: View {
             if force { await store.loadLibraries(force: true) }
             guard let selectedLibrary else { return }
             await store.loadItems(in: selectedLibrary, force: force)
+        }
+    }
+
+    private func refreshActiveShelf() async {
+        guard scenePhase == .active else { return }
+        await reloadShelf(force: selectedShelfID == Self.liveTVShelfID)
+        guard selectedShelfID == Self.liveTVShelfID else { return }
+        while !Task.isCancelled {
+            do { try await Task.sleep(for: .seconds(60)) } catch { return }
+            await store.loadLiveTV(force: true)
         }
     }
 

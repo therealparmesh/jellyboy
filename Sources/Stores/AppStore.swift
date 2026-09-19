@@ -55,7 +55,25 @@ final class AppStore {
         case failed(String)
     }
 
-    var session: JellyfinSession?
+    var session: JellyfinSession? {
+        didSet {
+            if session != oldValue {
+                librariesLoadID = UUID()
+                libraryItemLoadIDs = [:]
+                liveTVLoadID = UUID()
+                libraries = []
+                libraryItems = [:]
+                liveTVChannels = []
+                libraryState = .idle
+                libraryItemStates = [:]
+                liveTVState = .idle
+                playbackRevision = 0
+                favoriteStates = [:]
+                favoriteRequests = []
+                favoriteRevision &+= 1
+            }
+        }
+    }
     var libraries: [MediaLibrary] = []
     private(set) var libraryItems: [String: [MediaItem]] = [:]
     var liveTVChannels: [MediaItem] = []
@@ -66,11 +84,15 @@ final class AppStore {
     var isConnecting = false
     private(set) var playbackRevision = 0
     private(set) var recentServerURLs: [String]
+    private(set) var favoriteRequests: Set<String> = []
+    private var favoriteStates: [String: Bool] = [:]
 
     let downloads: OfflineDownloadStore
 
     @ObservationIgnored private let keychain = KeychainSessionStore()
     @ObservationIgnored private let userDefaults: UserDefaults
+    @ObservationIgnored private let urlSession: URLSession
+    @ObservationIgnored private var favoriteRevision = 0
     @ObservationIgnored private var librariesLoadID = UUID()
     @ObservationIgnored private var libraryItemLoadIDs: [String: UUID] = [:]
     @ObservationIgnored private var liveTVLoadID = UUID()
@@ -80,9 +102,11 @@ final class AppStore {
     init(
         restoreSession: Bool = true,
         downloads: OfflineDownloadStore? = nil,
-        userDefaults: UserDefaults = .standard
+        userDefaults: UserDefaults = .standard,
+        urlSession: URLSession = .shared
     ) {
         self.userDefaults = userDefaults
+        self.urlSession = urlSession
         self.downloads = downloads ?? OfflineDownloadStore()
         let storedServers = userDefaults.stringArray(forKey: Self.recentServersKey) ?? []
         recentServerURLs = RecentServerHistory.sanitized(storedServers)
@@ -112,34 +136,38 @@ final class AppStore {
         guard !isConnecting else { return }
         isConnecting = true
         connectionError = nil
+        let previousSession = session
         defer { isConnecting = false }
 
         do {
             let baseURL = try JellyfinClient.normalizeServer(server)
             let discoveryClient = JellyfinClient(
                 baseURL: baseURL,
-                deviceID: InstallIdentity.current
+                deviceID: InstallIdentity.current,
+                urlSession: urlSession
             )
             let resolvedURL = try await discoveryClient.resolvedServerURL()
+            try Task.checkCancellation()
+            guard session == previousSession else { return }
             let client = JellyfinClient(
                 baseURL: resolvedURL,
-                deviceID: InstallIdentity.current
+                deviceID: InstallIdentity.current,
+                urlSession: urlSession
             )
             let authenticated = try await client.authenticate(
                 username: username.trimmingCharacters(in: .whitespacesAndNewlines),
                 password: password
             )
+            try Task.checkCancellation()
+            guard session == previousSession else { return }
             try keychain.save(authenticated)
             rememberServer(authenticated.serverURL)
             session = authenticated
-            libraries = []
-            libraryItems = [:]
-            libraryState = .idle
-            libraryItemStates = [:]
             await loadLibraries()
         } catch is CancellationError {
             return
         } catch {
+            guard session == previousSession, !Task.isCancelled else { return }
             connectionError = (error as? LocalizedError)?.errorDescription ?? "CONNECTION FAILED."
         }
     }
@@ -164,16 +192,17 @@ final class AppStore {
         librariesLoadID = loadID
         do {
             let loadedLibraries = try await client.libraries(userID: session.userID)
-            guard librariesLoadID == loadID, self.session?.id == session.id else { return }
+            guard librariesLoadID == loadID, self.session == session else { return }
             let libraryIDs = Set(loadedLibraries.map(\.id))
             libraries = loadedLibraries
             libraryItems = libraryItems.filter { libraryIDs.contains($0.key) }
             libraryItemStates = libraryItemStates.filter { libraryIDs.contains($0.key) }
             libraryState = .loaded
         } catch is CancellationError {
+            if librariesLoadID == loadID, self.session == session { libraryState = .idle }
             return
         } catch {
-            guard librariesLoadID == loadID, self.session?.id == session.id else { return }
+            guard librariesLoadID == loadID, self.session == session else { return }
             libraryState = .failed(
                 (error as? LocalizedError)?.errorDescription ?? "LIBRARY LOAD FAILED."
             )
@@ -200,20 +229,25 @@ final class AppStore {
         libraryItemStates[library.id] = .loading
         let loadID = UUID()
         libraryItemLoadIDs[library.id] = loadID
+        let revision = favoriteRevision
         do {
             let loadedItems = try await client.items(in: library, userID: session.userID)
             guard libraryItemLoadIDs[library.id] == loadID,
-                self.session?.id == session.id,
+                self.session == session,
                 libraries.contains(where: { $0.id == library.id })
             else {
                 return
             }
             libraryItems[library.id] = loadedItems
+            updateFavorites(from: loadedItems, revision: revision)
             libraryItemStates[library.id] = .loaded
         } catch is CancellationError {
+            if libraryItemLoadIDs[library.id] == loadID, self.session == session {
+                libraryItemStates[library.id] = .idle
+            }
             return
         } catch {
-            guard libraryItemLoadIDs[library.id] == loadID, self.session?.id == session.id else { return }
+            guard libraryItemLoadIDs[library.id] == loadID, self.session == session else { return }
             libraryItemStates[library.id] = .failed(
                 (error as? LocalizedError)?.errorDescription ?? "LIBRARY ITEMS FAILED TO LOAD."
             )
@@ -241,7 +275,11 @@ final class AppStore {
             return MediaItem.sampleEpisodes.filter { $0.seriesID == series.id }
         }
         guard let client = client(for: session) else { throw JellyfinError.invalidServer }
-        return try await client.episodes(seriesID: series.id, userID: session.userID)
+        let revision = favoriteRevision
+        let items = try await client.episodes(seriesID: series.id, userID: session.userID)
+        guard self.session == session else { throw CancellationError() }
+        updateFavorites(from: items, revision: revision)
+        return items
     }
 
     func nextUp(for series: MediaItem) async throws -> MediaItem? {
@@ -250,7 +288,11 @@ final class AppStore {
             return MediaItem.sampleEpisodes.first { $0.seriesID == series.id }
         }
         guard let client = client(for: session) else { throw JellyfinError.invalidServer }
-        return try await client.nextUp(seriesID: series.id, userID: session.userID)
+        let revision = favoriteRevision
+        let item = try await client.nextUp(seriesID: series.id, userID: session.userID)
+        guard self.session == session else { throw CancellationError() }
+        if let item { updateFavorites(from: [item], revision: revision) }
+        return item
     }
 
     func loadLiveTV(force: Bool = false) async {
@@ -269,15 +311,18 @@ final class AppStore {
         liveTVState = .loading
         let loadID = UUID()
         liveTVLoadID = loadID
+        let revision = favoriteRevision
         do {
             let loadedChannels = try await client.liveTVChannels(userID: session.userID)
-            guard liveTVLoadID == loadID, self.session?.id == session.id else { return }
+            guard liveTVLoadID == loadID, self.session == session else { return }
             liveTVChannels = loadedChannels
+            updateFavorites(from: loadedChannels, revision: revision)
             liveTVState = .loaded
         } catch is CancellationError {
+            if liveTVLoadID == loadID, self.session == session { liveTVState = .idle }
             return
         } catch {
-            guard liveTVLoadID == loadID, self.session?.id == session.id else { return }
+            guard liveTVLoadID == loadID, self.session == session else { return }
             liveTVState = .failed(
                 (error as? LocalizedError)?.errorDescription ?? "LIVE TV LOAD FAILED."
             )
@@ -288,7 +333,9 @@ final class AppStore {
         guard let session, !session.isDemo, let client = client(for: session) else { return nil }
         return client.imageRequest(for: item, maxWidth: maxWidth)
     }
+}
 
+extension AppStore {
     func playbackPlan(
         for item: MediaItem,
         quality: PlaybackQuality,
@@ -353,9 +400,12 @@ final class AppStore {
     func reportPlaybackStopped(_ report: PlaybackStopReport) async {
         guard let session, !session.isDemo, let client = client(for: session) else { return }
         try? await client.reportPlaybackStopped(report)
-        if let updatedItem = try? await client.item(id: report.itemID, userID: session.userID) {
-            replaceCachedItem(updatedItem)
-        }
+        guard self.session == session,
+            !liveTVChannels.contains(where: { $0.id == report.itemID })
+        else { return }
+        let updatedItem = try? await client.item(id: report.itemID, userID: session.userID)
+        guard self.session == session else { return }
+        if let updatedItem { replaceCachedItem(updatedItem) }
         playbackRevision &+= 1
     }
 
@@ -378,17 +428,7 @@ final class AppStore {
             connectionError = "THE SAVED LOGIN COULDN'T BE REMOVED."
             return false
         }
-        librariesLoadID = UUID()
-        libraryItemLoadIDs = [:]
-        liveTVLoadID = UUID()
         session = nil
-        libraries = []
-        libraryItems = [:]
-        liveTVChannels = []
-        libraryState = .idle
-        libraryItemStates = [:]
-        liveTVState = .idle
-        playbackRevision = 0
         connectionError = nil
         return true
     }
@@ -408,7 +448,8 @@ final class AppStore {
         return JellyfinClient(
             baseURL: baseURL,
             accessToken: session.accessToken,
-            deviceID: session.deviceID
+            deviceID: session.deviceID,
+            urlSession: urlSession
         )
     }
 
@@ -418,9 +459,6 @@ final class AppStore {
                 continue
             }
             libraryItems[libraryID]?[index] = item
-        }
-        if let index = liveTVChannels.firstIndex(where: { $0.id == item.id }) {
-            liveTVChannels[index] = item
         }
     }
 
@@ -432,5 +470,53 @@ final class AppStore {
 
     static func previewSignedOut() -> AppStore {
         AppStore(restoreSession: false)
+    }
+}
+
+extension AppStore {
+    func isFavorite(_ item: MediaItem) -> Bool {
+        favoriteStates[item.id] ?? item.userData?.isFavorite ?? false
+    }
+
+    func setFavorite(_ isFavorite: Bool, for item: MediaItem) async throws {
+        guard let session else { throw JellyfinError.invalidServer }
+        guard !favoriteRequests.contains(item.id) else { return }
+        favoriteStates[item.id] = self.isFavorite(item)
+        favoriteRequests.insert(item.id)
+        favoriteRevision &+= 1
+        defer {
+            if self.session == session {
+                favoriteRequests.remove(item.id)
+                favoriteRevision &+= 1
+            }
+        }
+
+        if session.isDemo {
+            favoriteStates[item.id] = isFavorite
+            return
+        }
+        guard let client = client(for: session) else { throw JellyfinError.invalidServer }
+        let data = try await client.setFavorite(itemID: item.id, userID: session.userID, isFavorite: isFavorite)
+        guard self.session == session else { throw CancellationError() }
+        guard let confirmed = data.isFavorite else { throw JellyfinError.invalidResponse }
+        favoriteStates[item.id] = confirmed
+    }
+
+    private func updateFavorites(from items: [MediaItem], revision: Int) {
+        guard revision == favoriteRevision else { return }
+        var values: [String: Bool] = [:]
+        for item in items where !favoriteRequests.contains(item.id) {
+            if let value = item.userData?.isFavorite { values[item.id] = value }
+        }
+        favoriteStates.merge(values) { _, latest in latest }
+    }
+
+    func programs(for channel: MediaItem, on date: Date) async throws -> [LiveTVProgram] {
+        guard let session else { throw JellyfinError.invalidServer }
+        if session.isDemo { return LiveTVProgram.samples(on: date) }
+        guard let client = client(for: session),
+            let interval = Calendar.current.dateInterval(of: .day, for: date)
+        else { throw JellyfinError.invalidServer }
+        return try await client.programs(channelID: channel.id, userID: session.userID, interval: interval)
     }
 }

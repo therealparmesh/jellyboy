@@ -29,6 +29,10 @@ struct DownloadActionMenu: View {
 
     @ViewBuilder
     private var actions: some View {
+        let download = store.downloads.record(for: item.id)
+        if let download {
+            Button("PLAY OFFLINE") { onPlayOffline(download) }
+        }
         if let phase = store.downloads.phase(for: item.id) {
             switch phase {
             case .preparing, .downloading:
@@ -37,13 +41,15 @@ struct DownloadActionMenu: View {
                 }
             case .failed:
                 Button("TRY DOWNLOAD AGAIN...") { onDownload() }
+                Button("DISMISS ERROR") { store.downloads.cancel(itemID: item.id) }
             }
-        } else if let download = store.downloads.record(for: item.id) {
-            Button("PLAY OFFLINE") { onPlayOffline(download) }
-            Button("REPLACE DOWNLOAD...") { onDownload() }
-            Button("CLEAR DOWNLOAD", role: .destructive) { onClear(download) }
         } else {
-            Button("DOWNLOAD...") { onDownload() }
+            Button(download == nil ? "DOWNLOAD..." : "REPLACE DOWNLOAD...") {
+                onDownload()
+            }
+        }
+        if let download {
+            Button("CLEAR DOWNLOAD", role: .destructive) { onClear(download) }
         }
     }
 

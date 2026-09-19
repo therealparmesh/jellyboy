@@ -18,6 +18,7 @@ final class PlaybackCoordinator: NSObject, @preconcurrency VLCMediaPlayerDelegat
     }
 
     private enum Reload { case server, local }
+    private static let playbackQueue = DispatchQueue(label: "com.parmesh.jellyboy.playback", qos: .userInitiated)
 
     var state: State = .idle
     var plan: PlaybackPlan?
@@ -34,6 +35,7 @@ final class PlaybackCoordinator: NSObject, @preconcurrency VLCMediaPlayerDelegat
     @ObservationIgnored private var item: MediaItem?
     @ObservationIgnored private weak var store: AppStore?
     @ObservationIgnored private var loadID = UUID()
+    @ObservationIgnored private var installationID = UUID()
     @ObservationIgnored private var pendingVLCPosition: Double?
     @ObservationIgnored private var offlineSubtitleURL: URL?
     @ObservationIgnored private var progressTask: Task<Void, Never>?
@@ -114,14 +116,12 @@ final class PlaybackCoordinator: NSObject, @preconcurrency VLCMediaPlayerDelegat
             source: download.source,
             engine: download.engine,
             method: .offline,
-            quality: .maximum
+            playSessionID: nil
         )
         plan = localPlan
         state = .loading
         let initialPosition = Double(download.item.resumeTicks) / 10_000_000
-        if install(localPlan, position: initialPosition), activeEngine != .native {
-            state = .ready
-        }
+        install(localPlan, position: initialPosition)
     }
 
     func selectQuality(_ quality: PlaybackQuality) {
@@ -233,7 +233,7 @@ final class PlaybackCoordinator: NSObject, @preconcurrency VLCMediaPlayerDelegat
         guard let vlcPlayer else { return }
         if vlcPlayer.drawable as AnyObject? !== drawable {
             vlcPlayer.drawable = drawable
-            vlcPlayer.play()
+            if isPlaying { vlcPlayer.play() }
         }
     }
 
@@ -243,6 +243,8 @@ final class PlaybackCoordinator: NSObject, @preconcurrency VLCMediaPlayerDelegat
         finishReportedPlayback()
         closeLiveStreamIfNeeded(plan?.source.liveStreamID)
         stopInstalledPlayback()
+        item = nil
+        store = nil
         plan = nil
         offlineQualityTitle = nil
         offlineSubtitleURL = nil
@@ -253,7 +255,9 @@ final class PlaybackCoordinator: NSObject, @preconcurrency VLCMediaPlayerDelegat
         #if os(iOS)
             MPNowPlayingInfoCenter.default().nowPlayingInfo = nil
             removeRemoteCommandTargets()
-            try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
+            Self.playbackQueue.async {
+                try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
+            }
         #endif
     }
 
@@ -308,7 +312,8 @@ extension PlaybackCoordinator {
 
     private func reload(preservingPosition: Bool, allowDirectPlay: Bool = true) async {
         guard let item, let store else { return }
-        let position = preservingPosition ? currentPositionSeconds : nil
+        let session = store.session
+        let position = preservingPosition && !isLive ? currentPositionSeconds : nil
         finishReportedPlayback()
         stopInstalledPlayback()
         let thisLoadID = UUID()
@@ -323,8 +328,8 @@ extension PlaybackCoordinator {
                 subtitleStreamIndex: preservingPosition ? selectedSubtitleIndex ?? -1 : selectedSubtitleIndex,
                 allowDirectPlay: allowDirectPlay
             )
-            guard loadID == thisLoadID, !Task.isCancelled else {
-                if let liveStreamID = nextPlan.source.liveStreamID {
+            guard loadID == thisLoadID, store.session == session, !Task.isCancelled else {
+                if store.session == session, let liveStreamID = nextPlan.source.liveStreamID {
                     await store.closeLiveStream(liveStreamID)
                 }
                 return
@@ -338,23 +343,18 @@ extension PlaybackCoordinator {
             didReportPlaybackStart = false
             lastReportedSeconds = 0
             if selectedAudioIndex == nil {
-                selectedAudioIndex =
-                    nextPlan.source.audioStreams.first(where: \.isDefault)?.index
-                    ?? nextPlan.source.audioStreams.first?.index
+                selectedAudioIndex = nextPlan.source.defaultAudioStream?.index
             }
             if !preservingPosition, selectedSubtitleIndex == nil {
-                selectedSubtitleIndex =
-                    nextPlan.source.subtitleStreams.first(where: { $0.isForced || $0.isDefault })?.index
+                selectedSubtitleIndex = nextPlan.source.defaultSubtitleStream?.index
             }
 
             let initialPosition = Double(item.resumeTicks) / 10_000_000
-            if install(nextPlan, position: position ?? initialPosition), activeEngine != .native {
-                state = .ready
-            }
+            install(nextPlan, position: position ?? initialPosition)
         } catch is CancellationError {
             return
         } catch {
-            guard loadID == thisLoadID else { return }
+            guard loadID == thisLoadID, store.session == session else { return }
             closeLiveStreamIfNeeded(plan?.source.liveStreamID)
             state = .failed(
                 (error as? LocalizedError)?.errorDescription ?? "PLAYBACK COULDN'T START."
@@ -364,25 +364,33 @@ extension PlaybackCoordinator {
 
     private func restartCurrentPlan(preservingPosition: Bool) {
         guard let plan else { return }
-        let position = preservingPosition ? currentPositionSeconds : 0
-        if install(plan, position: position), activeEngine != .native {
-            state = .ready
-        }
+        let position = preservingPosition && !isLive ? currentPositionSeconds : 0
+        install(plan, position: position)
     }
 
-    @discardableResult
-    private func install(_ plan: PlaybackPlan, position: Double) -> Bool {
+    private func install(_ plan: PlaybackPlan, position: Double) {
         let nextEngine = targetEngine ?? plan.engine
-        #if os(iOS)
-            let audioSession = AVAudioSession.sharedInstance()
-            try? audioSession.setCategory(.playback, mode: .moviePlayback, policy: .longFormVideo, options: [])
-            try? audioSession.setActive(true)
-        #endif
         stopInstalledPlayback()
         elapsedSeconds = max(position, 0)
         state = .loading
+        #if os(iOS)
+            let thisInstallationID = installationID
+            Self.playbackQueue.async { [weak self] in
+                let audioSession = AVAudioSession.sharedInstance()
+                try? audioSession.setCategory(.playback, mode: .moviePlayback, policy: .longFormVideo, options: [])
+                try? audioSession.setActive(true)
+                DispatchQueue.main.async { [weak self] in
+                    guard let self, self.installationID == thisInstallationID else { return }
+                    self.startPlayback(plan, engine: nextEngine, position: position)
+                }
+            }
+        #else
+            startPlayback(plan, engine: nextEngine, position: position)
+        #endif
+    }
 
-        switch nextEngine {
+    private func startPlayback(_ plan: PlaybackPlan, engine: PlaybackEngine, position: Double) {
+        switch engine {
         case .native:
             let asset = AVURLAsset(
                 url: plan.url,
@@ -403,20 +411,15 @@ extension PlaybackCoordinator {
                 player.seek(to: CMTime(seconds: position, preferredTimescale: 600))
             }
             player.playImmediately(atRate: speed)
-            isPlaying = true
             Task { await applyNativeTrackSelection() }
-            startProgressUpdates()
             startNativePlaybackReadinessUpdates(for: playerItem)
             startPlaybackEndedUpdates(for: playerItem)
-            installRemoteCommandTargetsIfNeeded()
-            updateSystemPlaybackInfo()
-            return true
 
         case .vlc:
             guard let media = VLCMedia(url: plan.url) else {
                 state = .failed("THE PLAYER COULDN'T OPEN THIS FILE.")
                 closeLiveStreamIfNeeded(plan.source.liveStreamID)
-                return false
+                return
             }
             let player = VLCMediaPlayer()
             player.delegate = self
@@ -444,12 +447,12 @@ extension PlaybackCoordinator {
                 media.addOption(":sub-file=\(subtitleURL.absoluteString)")
             }
             player.media = media
-            isPlaying = true
-            startProgressUpdates()
-            installRemoteCommandTargetsIfNeeded()
-            updateSystemPlaybackInfo()
-            return true
+            state = .ready
         }
+        isPlaying = true
+        startProgressUpdates()
+        installRemoteCommandTargetsIfNeeded()
+        updateSystemPlaybackInfo()
     }
 
     private var currentPositionSeconds: Double {
@@ -504,39 +507,26 @@ extension PlaybackCoordinator {
         guard let playerItem = avPlayer?.currentItem else { return }
 
         if let audioGroup = try? await playerItem.asset.loadMediaSelectionGroup(for: .audible),
-            let selectedAudio
+            let selectedAudio,
+            let option = nativeTrackOption(for: selectedAudio, in: audioGroup, streams: audioStreams)
         {
-            let option = matchingOption(for: selectedAudio, in: audioGroup)
             playerItem.select(option, in: audioGroup)
         }
 
         if let subtitleGroup = try? await playerItem.asset.loadMediaSelectionGroup(for: .legible) {
             if let selectedSubtitle, !selectedSubtitle.isExternal {
-                playerItem.select(matchingOption(for: selectedSubtitle, in: subtitleGroup), in: subtitleGroup)
+                if let option = nativeTrackOption(
+                    for: selectedSubtitle, in: subtitleGroup,
+                    streams: subtitleStreams.filter { !$0.isExternal }
+                ) {
+                    playerItem.select(option, in: subtitleGroup)
+                }
             } else {
                 playerItem.select(nil, in: subtitleGroup)
             }
         }
     }
 
-    private func matchingOption(
-        for stream: PlaybackMediaStream,
-        in group: AVMediaSelectionGroup
-    ) -> AVMediaSelectionOption? {
-        let normalizedLanguage = stream.language?.lowercased()
-        let normalizedTitle = stream.menuTitle.lowercased()
-
-        return group.options.first { option in
-            let localeMatches =
-                normalizedLanguage.map {
-                    option.locale?.identifier.lowercased().hasPrefix($0) == true
-                } ?? false
-            let titleMatches =
-                option.displayName.lowercased() == normalizedTitle
-                || normalizedTitle.contains(option.displayName.lowercased())
-            return localeMatches || titleMatches
-        }
-    }
 }
 
 extension PlaybackCoordinator {
@@ -615,6 +605,7 @@ extension PlaybackCoordinator {
     }
 
     private func stopInstalledPlayback() {
+        installationID = UUID()
         progressTask?.cancel()
         progressTask = nil
         playbackReadinessTask?.cancel()
@@ -631,7 +622,7 @@ extension PlaybackCoordinator {
         vlcPlayer = nil
         player.delegate = nil
         player.drawable = nil
-        DispatchQueue.global(qos: .userInitiated).async {
+        Self.playbackQueue.async {
             player.stop()
             player.media = nil
         }
@@ -828,16 +819,20 @@ extension PlaybackCoordinator {
     private func enqueuePlaybackReport(
         _ operation: @escaping @MainActor (AppStore) async -> Void
     ) {
-        guard let store else { return }
+        guard let store, let session = store.session else { return }
         let previous = reportTask
         reportTask = Task { @MainActor in
             await previous?.value
+            guard store.session == session else { return }
             await operation(store)
         }
     }
 
     private func closeLiveStreamIfNeeded(_ liveStreamID: String?) {
-        guard let liveStreamID, let store else { return }
-        Task { await store.closeLiveStream(liveStreamID) }
+        guard let liveStreamID, let store, let session = store.session else { return }
+        Task {
+            guard store.session == session else { return }
+            await store.closeLiveStream(liveStreamID)
+        }
     }
 }

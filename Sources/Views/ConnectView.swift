@@ -113,6 +113,7 @@ struct ConnectView: View {
                         store.openDemo()
                     }
                     .buttonStyle(PixelOutlineButtonStyle())
+                    .disabled(store.isConnecting)
 
                     Text("USE HTTPS OUTSIDE YOUR HOME NETWORK. LOCAL HTTP ALSO WORKS.")
                         .font(.pixel(.caption2))

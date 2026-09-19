@@ -19,6 +19,7 @@ struct DownloadOptionsView: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(GameBoyTheme.self) private var theme
     @State private var state: ChoiceState = .loading
+    @State private var reload = 0
     @State private var quality: PlaybackQuality = .maximum
     @State private var audioStreamIndex: Int?
     @State private var subtitleStreamIndex: Int?
@@ -41,7 +42,7 @@ struct DownloadOptionsView: View {
         #if os(iOS)
             .toolbar(.hidden, for: .navigationBar)
         #endif
-        .task(id: item.id) { await loadChoices() }
+        .task(id: "\(item.id)-\(reload)") { await loadChoices() }
         .overlay {
             if let activeChoice, case .loaded(let source) = state {
                 PixelChoiceMenu(
@@ -81,7 +82,7 @@ struct DownloadOptionsView: View {
 
         case .failed(let message):
             PixelDownloadState(title: message, actionTitle: "TRY AGAIN") {
-                Task { await loadChoices() }
+                reload &+= 1
             }
 
         case .loaded(let source):
@@ -170,14 +171,13 @@ struct DownloadOptionsView: View {
         do {
             let source = try await store.offlineChoices(for: item)
             guard !Task.isCancelled else { return }
-            audioStreamIndex =
-                source.audioStreams.first(where: \.isDefault)?.index
-                ?? source.audioStreams.first?.index
+            audioStreamIndex = source.defaultAudioStream?.index
             subtitleStreamIndex = nil
             state = .loaded(source)
         } catch is CancellationError {
             return
         } catch {
+            guard !Task.isCancelled else { return }
             state = .failed(
                 (error as? LocalizedError)?.errorDescription ?? "DOWNLOAD OPTIONS COULDN'T LOAD."
             )

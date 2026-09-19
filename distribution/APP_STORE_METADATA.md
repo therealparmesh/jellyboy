@@ -5,8 +5,8 @@
 - App Store name: jellyboy
 - On-device name: jellyboy
 - Bundle ID: `com.parmesh.jellyboy`
-- Version: 1.0.4
-- Build: 12
+- Version: 1.0.5
+- Build: 13
 - Primary category: Entertainment
 - Subtitle: Media from your server
 
@@ -26,6 +26,8 @@ Features include:
 
 - Movies, shows, episodes, music, and Live TV
 - A library picker matching the signed-in Jellyfin user's named libraries
+- Live TV guide with program times, descriptions, and date selection
+- Server-synced favorites for movies, shows, episodes, music, and channels
 - Direct playback with AVPlayer and VLCKit
 - Quality, speed, audio, and subtitle controls
 - Jellyfin watch progress, resume, and Next Up episodes
@@ -41,7 +43,7 @@ jellyboy is an independent project and is not affiliated with, endorsed by, or m
 
 ## What's new
 
-Adds tap-to-show playback controls with automatic fading and a fit/fill-screen option. Keeps media cards and confirmation buttons aligned, improves large-text layouts, preserves pause and subtitle choices when changing quality, and fixes player retry and sign-in input behavior.
+Adds a daily Live TV guide and server-synced favorites for movies, shows, episodes, music, and channels. Improves playback startup and closing, audio and subtitle selection, account switching, library loading, and offline download handling.
 
 ## Keywords
 

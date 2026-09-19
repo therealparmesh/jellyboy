@@ -64,7 +64,6 @@ struct PixelButtonStyle: ButtonStyle {
 struct PixelOutlineButtonStyle: ButtonStyle {
     @Environment(GameBoyTheme.self) private var theme
     @Environment(\.isEnabled) private var isEnabled
-    var fillsWidth = true
 
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
@@ -72,7 +71,7 @@ struct PixelOutlineButtonStyle: ButtonStyle {
             .foregroundStyle(theme.ink)
             .padding(.horizontal, 4)
             .padding(.vertical, 8)
-            .frame(maxWidth: fillsWidth ? .infinity : nil, minHeight: 44)
+            .frame(maxWidth: .infinity, minHeight: 44)
             .background(configuration.isPressed ? theme.screen : theme.panel)
             .overlay { PixelFrame() }
             .contentShape(Rectangle())
@@ -183,8 +182,6 @@ struct PalettePicker: View {
     @Environment(GameBoyTheme.self) private var theme
 
     var body: some View {
-        @Bindable var theme = theme
-
         HStack(spacing: 8) {
             ForEach(GameVersion.allCases) { version in
                 Button {
@@ -251,20 +248,6 @@ struct PixelStateView: View {
     var showsProgress = false
     var actionTitle: String?
     var action: (() -> Void)?
-
-    init(
-        title: String,
-        detail: String,
-        showsProgress: Bool = false,
-        actionTitle: String? = nil,
-        action: (() -> Void)? = nil
-    ) {
-        self.title = title
-        self.detail = detail
-        self.showsProgress = showsProgress
-        self.actionTitle = actionTitle
-        self.action = action
-    }
 
     var body: some View {
         VStack(spacing: 14) {

@@ -11,6 +11,7 @@ struct AppRootView: View {
                 PlayerView(item: sample, store: store)
             } else if store.isConnected {
                 LibraryView(store: store)
+                    .id(store.session?.id)
             } else {
                 ConnectView(store: store)
             }

@@ -65,6 +65,7 @@ final class OfflineDownloadStore {
         store: AppStore
     ) {
         guard activeDownloads[item.id] == nil else { return }
+        let session = store.session
         phases[item.id] = .preparing
         activeItems[item.id] = item
 
@@ -73,8 +74,12 @@ final class OfflineDownloadStore {
             operationID.uuidString,
             isDirectory: true
         )
-        let task = Task { @MainActor [weak self, weak store] in
-            guard let self, let store else { return }
+        let task = Task { @MainActor [weak self] in
+            guard let self, self.isCurrent(operationID: operationID, itemID: item.id) else { return }
+            guard store.session == session else {
+                self.cancel(itemID: item.id)
+                return
+            }
             await self.performDownload(
                 item: item,
                 options: options,
@@ -136,6 +141,8 @@ final class OfflineDownloadStore {
         directoryURL: URL
     ) async {
         do {
+            try checkCurrent(operationID: operationID, itemID: item.id)
+            let posterRequest = store.imageRequest(for: item, maxWidth: 900)
             let preparation = try await store.offlinePreparation(for: item, options: options)
             try checkCurrent(operationID: operationID, itemID: item.id)
             try FileManager.default.createDirectory(at: directoryURL, withIntermediateDirectories: true)
@@ -162,7 +169,7 @@ final class OfflineDownloadStore {
 
             let posterFilename: String?
             let posterBytes: Int64
-            if let request = store.imageRequest(for: item, maxWidth: 900) {
+            if let request = posterRequest {
                 do {
                     posterBytes = try await download(
                         request,
@@ -247,8 +254,7 @@ final class OfflineDownloadStore {
     }
 
     private func download(_ url: URL, to destination: URL) async throws -> Int64 {
-        let (temporaryURL, response) = try await URLSession.shared.download(from: url)
-        return try moveDownloadedFile(temporaryURL, response: response, to: destination)
+        try await download(URLRequest(url: url), to: destination)
     }
 
     private func download(_ request: URLRequest, to destination: URL) async throws -> Int64 {
@@ -290,8 +296,11 @@ final class OfflineDownloadStore {
     private func loadManifest() {
         let data = try? Data(contentsOf: manifestURL)
         let decoded = data.flatMap { try? JSONDecoder().decode([OfflineDownload].self, from: $0) } ?? []
-        let validRecords = decoded.filter {
+        var validRecords = decoded.filter {
             FileManager.default.fileExists(atPath: $0.mediaURL(in: rootURL).path)
+        }
+        for index in validRecords.indices {
+            validRecords[index].source = validRecords[index].source.sanitizedForOfflineStorage
         }
         records = validRecords
 
@@ -309,10 +318,8 @@ final class OfflineDownloadStore {
             }
         }
 
-        if data != nil, validRecords.count != decoded.count {
+        if data != nil, validRecords != decoded || validRecords.isEmpty {
             updateManifest()
-        } else if data != nil, decoded.isEmpty {
-            try? FileManager.default.removeItem(at: manifestURL)
         }
     }
 

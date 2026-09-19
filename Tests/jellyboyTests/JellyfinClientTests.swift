@@ -208,27 +208,34 @@ final class JellyfinClientTests: XCTestCase {
     }
 
     func testLibraryItemsStayInsideTheSelectedServerLibrary() async throws {
-        let client = makeStubbedClient(
-            returning: #"{"Items":[{"Id":"series-id","Name":"Tiny Signals","Type":"Series"}]}"#
-        )
-        let library = MediaLibrary(id: "shows-id", name: "TV Shows", collectionType: "tvshows")
+        for (collection, itemType, badge) in [
+            ("tvshows", "Series", "SERIES"),
+            ("homevideos", "Video", "VIDEO"),
+            ("musicvideos", "MusicVideo", "MUSIC VIDEO"),
+        ] {
+            let client = makeStubbedClient(
+                returning: #"{"Items":[{"Id":"item-id","Name":"Sample","Type":"\#(itemType)"}]}"#
+            )
+            let library = MediaLibrary(id: collection, name: "Sample Library", collectionType: collection)
 
-        let items = try await client.items(in: library, userID: "user-id")
-        let request = try XCTUnwrap(JellyfinURLProtocolStub.lastRequest)
-        let components = try XCTUnwrap(URLComponents(url: request.url!, resolvingAgainstBaseURL: false))
+            let items = try await client.items(in: library, userID: "user-id")
+            let request = try XCTUnwrap(JellyfinURLProtocolStub.lastRequest)
+            let query = try XCTUnwrap(URLComponents(url: request.url!, resolvingAgainstBaseURL: false)?.queryItems)
 
-        XCTAssertEqual(components.path, "/Items")
-        XCTAssertTrue(components.queryItems?.contains(URLQueryItem(name: "parentId", value: "shows-id")) == true)
-        XCTAssertTrue(components.queryItems?.contains(URLQueryItem(name: "includeItemTypes", value: "Series")) == true)
-        XCTAssertEqual(items.map(\.id), ["series-id"])
+            XCTAssertEqual(request.url?.path, "/Items")
+            XCTAssertTrue(query.contains(URLQueryItem(name: "parentId", value: collection)))
+            XCTAssertTrue(query.contains(URLQueryItem(name: "includeItemTypes", value: itemType)))
+            XCTAssertEqual(items.map(\.id), ["item-id"])
+            XCTAssertEqual(items.first?.mediaKind, badge)
+        }
     }
 
 }
 
 extension JellyfinClientTests {
-    func testPlaybackSourceChoosesNativeOnlyForAppleContainers() throws {
+    func testPlaybackSourceDecodesNativeCompatibilityAndServerTrackPreferences() throws {
         let mp4Data = Data(
-            #"{"Id":"source","Container":"mp4","SupportsDirectPlay":true,"MediaStreams":[{"Index":0,"Type":"Video","Codec":"h264"},{"Index":1,"Type":"Audio","Codec":"aac","Language":"eng","IsDefault":true}]}"#
+            #"{"Id":"source","Container":"mp4","SupportsDirectPlay":true,"DefaultAudioStreamIndex":2,"DefaultSubtitleStreamIndex":-1,"MediaStreams":[{"Index":0,"Type":"Video","Codec":"h264"},{"Index":1,"Type":"Audio","Codec":"aac","Language":"eng","IsDefault":true},{"Index":2,"Type":"Audio","Codec":"aac","Language":"fra"},{"Index":3,"Type":"Subtitle","Codec":"mov_text","Language":"eng","IsForced":true}]}"#
                 .utf8
         )
         let mkvData = Data(
@@ -243,6 +250,9 @@ extension JellyfinClientTests {
         XCTAssertFalse(mkv.isNativeApplePlayback)
         XCTAssertEqual(mp4.audioStreams.first?.menuTitle, "ENG")
         XCTAssertEqual(mp4.audioStreams.first?.selectorTitle, "ENG // AAC")
+        XCTAssertEqual(mp4.defaultAudioStream?.index, 2)
+        XCTAssertNil(mp4.defaultSubtitleStream)
+        XCTAssertEqual(mkv.defaultAudioStream?.index, 1)
     }
 
     func testPlaybackUsesDirectStreamAndLetsThePlayerApplyResumePosition() async throws {
@@ -597,21 +607,6 @@ extension JellyfinClientTests {
             })
     }
 
-    func testOfflineManifestSourceDropsNetworkCredentialsAndURLs() throws {
-        let data = Data(
-            #"{"Id":"source","Path":"/secret/source.mkv","Container":"mkv","SupportsDirectPlay":true,"SupportsTranscoding":true,"TranscodingUrl":"/secret/transcode?api_key=token","RequiredHttpHeaders":{"Authorization":"secret"},"MediaStreams":[]}"#
-                .utf8
-        )
-        let source = try JSONDecoder().decode(PlaybackMediaSource.self, from: data)
-        let sanitized = source.sanitizedForOfflineStorage
-
-        XCTAssertNil(sanitized.transcodingURL)
-        XCTAssertNil(sanitized.requiredHTTPHeaders)
-        XCTAssertNil(sanitized.path)
-        XCTAssertEqual(sanitized.id, "source")
-        XCTAssertEqual(sanitized.container, "mkv")
-    }
-
     func testQualityOptionsMatchOfficialJellyfinBitrateLadders() throws {
         XCTAssertEqual(PlaybackQuality.maximum.maximumBitrate, 360_000_000)
         XCTAssertEqual(
@@ -640,14 +635,15 @@ extension JellyfinClientTests {
     }
 
     @MainActor
-    func testClearAllRemovesDownloadedMediaAndManifest() throws {
+    func testOfflineManifestRemovesCredentialsWithoutLosingMediaAndCanBeCleared() throws {
         let rootURL = FileManager.default.temporaryDirectory
             .appendingPathComponent("jellyboy-tests-\(UUID().uuidString)", isDirectory: true)
         defer { try? FileManager.default.removeItem(at: rootURL) }
         try FileManager.default.createDirectory(at: rootURL, withIntermediateDirectories: true)
 
         let sourceData = Data(
-            #"{"Id":"source","Container":"mp4","SupportsDirectPlay":true,"MediaStreams":[]}"#.utf8
+            #"{"Id":"source","Path":"/secret/source.mkv","Container":"mkv","SupportsDirectPlay":true,"SupportsTranscoding":true,"TranscodingUrl":"/secret/transcode?api_key=token","RequiredHttpHeaders":{"Authorization":"secret"},"LiveStreamId":"session","MediaStreams":[{"Index":2,"Type":"Subtitle","Codec":"subrip","Language":"eng","IsExternal":true,"DeliveryUrl":"/Videos/movie/Subtitles/2/Stream.vtt?api_key=token"}]}"#
+                .utf8
         )
         let source = try JSONDecoder().decode(PlaybackMediaSource.self, from: sourceData)
         let record = OfflineDownload(
@@ -655,11 +651,11 @@ extension JellyfinClientTests {
             item: MediaItem(id: "movie", name: "Movie", type: "Movie"),
             quality: .maximum,
             source: source,
-            engine: .native,
+            engine: .vlc,
             selectedAudioIndex: nil,
-            selectedSubtitleIndex: nil,
-            mediaFilename: "media.mp4",
-            subtitleFilename: nil,
+            selectedSubtitleIndex: 2,
+            mediaFilename: "media.mkv",
+            subtitleFilename: "subtitle.vtt",
             posterFilename: nil,
             byteCount: 3,
             createdAt: Date()
@@ -667,24 +663,37 @@ extension JellyfinClientTests {
         let recordDirectory = record.directoryURL(in: rootURL)
         try FileManager.default.createDirectory(at: recordDirectory, withIntermediateDirectories: true)
         try Data([1, 2, 3]).write(to: record.mediaURL(in: rootURL))
-        try JSONEncoder().encode([record]).write(
-            to: rootURL.appendingPathComponent("manifest.json"),
-            options: .atomic
-        )
+        let subtitleURL = try XCTUnwrap(record.subtitleURL(in: rootURL))
+        let subtitleData = Data("WEBVTT\n\n00:00.000 --> 00:01.000\nHello\n".utf8)
+        try subtitleData.write(to: subtitleURL)
+        let manifestURL = rootURL.appendingPathComponent("manifest.json")
+        try JSONEncoder().encode([record]).write(to: manifestURL, options: .atomic)
 
         let store = OfflineDownloadStore(rootURL: rootURL)
         XCTAssertEqual(store.records.count, 1)
-        XCTAssertTrue(FileManager.default.fileExists(atPath: recordDirectory.path))
+        let restored = try XCTUnwrap(store.records.first)
+        XCTAssertEqual(restored.id, record.id)
+        XCTAssertEqual(restored.subtitleTitle, "ENG // SUBRIP")
+        XCTAssertEqual(restored.source.id, "source")
+        XCTAssertEqual(restored.source.container, "mkv")
+        XCTAssertEqual(try Data(contentsOf: store.mediaURL(for: restored)), Data([1, 2, 3]))
+        XCTAssertEqual(try Data(contentsOf: XCTUnwrap(store.subtitleURL(for: restored))), subtitleData)
+        XCTAssertNil(restored.source.path)
+        XCTAssertNil(restored.source.transcodingURL)
+        XCTAssertNil(restored.source.requiredHTTPHeaders)
+        XCTAssertNil(restored.source.liveStreamID)
+        XCTAssertNil(restored.source.subtitleStreams.first?.deliveryURL)
+        let manifest = try String(contentsOf: manifestURL, encoding: .utf8)
+        for field in ["Path", "TranscodingUrl", "RequiredHttpHeaders", "LiveStreamId", "DeliveryUrl"] {
+            XCTAssertFalse(manifest.contains(field), "The persisted manifest must not keep \(field)")
+        }
+        XCTAssertNotNil(source.subtitleStreams.first?.deliveryURL, "Online playback must keep its subtitle URL")
 
         store.clearAll()
 
         XCTAssertTrue(store.records.isEmpty)
         XCTAssertFalse(FileManager.default.fileExists(atPath: recordDirectory.path))
-        XCTAssertFalse(
-            FileManager.default.fileExists(
-                atPath: rootURL.appendingPathComponent("manifest.json").path
-            )
-        )
+        XCTAssertFalse(FileManager.default.fileExists(atPath: manifestURL.path))
     }
 
     @MainActor
@@ -728,7 +737,7 @@ extension JellyfinClientTests {
         XCTAssertFalse(names.contains("jellyboy".uppercased()))
     }
 
-    private func makeStubbedClient(
+    func makeStubbedClient(
         returning response: String,
         accessToken: String = "token"
     ) -> JellyfinClient {
@@ -746,17 +755,20 @@ extension JellyfinClientTests {
     }
 }
 
-private final class JellyfinURLProtocolStub: URLProtocol {
+final class JellyfinURLProtocolStub: URLProtocol {
     nonisolated(unsafe) static var responseData = Data()
     nonisolated(unsafe) static var responseURL: URL?
     nonisolated(unsafe) static var lastRequest: URLRequest?
     nonisolated(unsafe) static var lastRequestBody: Data?
+    nonisolated(unsafe) static var responseHandler: ((URLRequest) async throws -> (Int, Data))?
+    private var loadingTask: Task<Void, Never>?
 
     static func reset() {
         responseData = Data()
         responseURL = nil
         lastRequest = nil
         lastRequestBody = nil
+        responseHandler = nil
     }
 
     override class func canInit(with request: URLRequest) -> Bool { true }
@@ -765,18 +777,28 @@ private final class JellyfinURLProtocolStub: URLProtocol {
     override func startLoading() {
         Self.lastRequest = request
         Self.lastRequestBody = request.httpBody ?? request.httpBodyStream.flatMap(Self.read)
-        let response = HTTPURLResponse(
-            url: Self.responseURL ?? request.url!,
-            statusCode: 200,
-            httpVersion: "HTTP/1.1",
-            headerFields: ["Content-Type": "application/json"]
-        )!
-        client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
-        client?.urlProtocol(self, didLoad: Self.responseData)
-        client?.urlProtocolDidFinishLoading(self)
+        let handler = Self.responseHandler
+        let data = Self.responseData
+        let url = Self.responseURL ?? request.url!
+        loadingTask = Task {
+            do {
+                let (status, body) = try await handler?(request) ?? (200, data)
+                try Task.checkCancellation()
+                let response = HTTPURLResponse(
+                    url: url, statusCode: status, httpVersion: "HTTP/1.1",
+                    headerFields: ["Content-Type": "application/json"]
+                )!
+                client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
+                client?.urlProtocol(self, didLoad: body)
+                client?.urlProtocolDidFinishLoading(self)
+            } catch {
+                guard !Task.isCancelled else { return }
+                client?.urlProtocol(self, didFailWithError: error)
+            }
+        }
     }
 
-    override func stopLoading() {}
+    override func stopLoading() { loadingTask?.cancel() }
 
     private static func read(_ stream: InputStream) -> Data? {
         stream.open()

@@ -21,7 +21,7 @@ struct OfflineDownload: Codable, Hashable, Identifiable, Sendable {
     let id: UUID
     let item: MediaItem
     let quality: PlaybackQuality
-    let source: PlaybackMediaSource
+    var source: PlaybackMediaSource
     let engine: PlaybackEngine
     let selectedAudioIndex: Int?
     let selectedSubtitleIndex: Int?
@@ -69,7 +69,7 @@ enum OfflineDownloadPhase: Equatable, Sendable {
         switch self {
         case .preparing: "PREPARING..."
         case .downloading: "DOWNLOADING..."
-        case .failed: "TRY DOWNLOAD AGAIN"
+        case .failed(let message): message
         }
     }
 

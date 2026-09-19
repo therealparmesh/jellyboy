@@ -11,6 +11,7 @@ The built-in sample library is available without an account:
 3. Browse the sample Movies, TV Shows, and Music libraries, plus Live TV and Offline.
 4. Open a series to view episodes.
 5. Open a movie, episode, audio item, or channel. Tap the player to reveal its controls and selectors; video controls fade away after four idle seconds.
+6. Open a Live TV channel to preview its fictional daily guide. Hearts and Favorites Only can also be tried in sample mode without contacting a server.
 
 Sample mode uses fictional local metadata and previews the player without streaming video. To review server authentication, real playback, transcoding, Live TV, or downloads, provide a temporary, remotely reachable HTTPS Jellyfin review account in App Store Connect's private Review Information. Do not commit reviewer credentials to this repository or TestFlight notes.
 
@@ -22,7 +23,7 @@ The app accepts a server address chosen by the user. It supports HTTPS and also 
 
 jellyboy requests Jellyfin playback information for every online item. It uses Apple's AVPlayer for compatible media and the open-source VLCKit engine for additional direct-play formats. If local playback fails, or if the user selects a lower quality, the app can ask the selected server to remux or transcode.
 
-The app supports user-selected audio, subtitles, speed, quality, Live TV channels, background audio, system media controls, compatible AirPlay routes, and app-private offline downloads. It does not include DVR controls, Live TV recording, or Live TV downloads.
+The app supports user-selected audio, subtitles, speed, quality, Live TV channels and program guides, server-side favorites, background audio, system media controls, compatible AirPlay routes, and app-private offline downloads. Guide listings depend on the selected server. It does not include DVR controls, Live TV recording, or Live TV downloads.
 
 During online playback, jellyboy sends Jellyfin's standard started, progress, and stopped session reports to the selected server. These reports include the item, playback method, selected tracks, and position so Jellyfin can provide resume and Next Up state.
 

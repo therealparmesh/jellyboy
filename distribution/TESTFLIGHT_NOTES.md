@@ -2,7 +2,7 @@
 
 ## What's new
 
-Build 12 adds tap-to-show playback controls with automatic fading and a fit/fill-screen option. It keeps media cards and confirmation buttons aligned, improves large-text layouts, preserves pause and subtitle choices when changing quality, and fixes player retry and sign-in input behavior.
+Build 13 adds a daily Live TV guide and server-synced favorites for movies, shows, episodes, music, and channels. It improves playback startup and closing, respects the server's preferred audio and subtitle tracks, handles account changes and cancelled library loads safely, and removes sensitive network details from existing download records without deleting downloaded media.
 
 ## What to test
 
@@ -13,6 +13,7 @@ Build 12 adds tap-to-show playback controls with automatic fading and a fit/fill
 - Check that long titles and landscape artwork stay inside the vertical card grid without horizontal scrolling
 - Compare cards with and without watch progress; their heights should match, and confirmation buttons should align
 - Start video in portrait and landscape, tap to reveal controls, and check the four-second fade, pause, menus, AirPlay picker, and fit/fill-screen button
+- Close during playback preparation and active playback, then reopen; the player should stay responsive and never restart after closing
 - Compare Maximum with the source-appropriate official Jellyfin presets down to 420 Kbps for video and 64 Kbps for audio
 - Confirm the player reports Direct, Direct Stream, or Transcode and AV or VLC accurately
 - Test audio, subtitle, speed, and quality selectors with multiple tracks; changing quality should preserve pause and an explicit Subtitles Off choice
@@ -21,6 +22,9 @@ Build 12 adds tap-to-show playback controls with automatic fading and a fit/fill
 - Lock the device and test background audio, Control Center, seeking, and 10-second skip controls
 - Download maximum and reduced-quality media with selected audio and subtitles, find it under Offline, play it without the server, remove one item, and clear all downloads
 - Play Live TV through both a direct source and a server-converted HLS source
+- Open a channel's TV guide, change dates, and check local times, overnight programs, and the empty-guide state
+- Add and remove favorites on movies, shows, episodes, music, and channels; verify the changes in another Jellyfin client and test Favorites Only
+- Background the app while a library is loading, return, and confirm it can finish loading without a forced refresh
 - Stop and reopen a movie or episode after passing the server's minimum-resume threshold; verify Jellyfin and jellyboy show the saved position and the series page updates Next Up
 - Check both Red and Blue palettes
 - Check iPhone and iPad layouts in portrait and landscape with large text and VoiceOver

@@ -110,99 +110,6 @@ struct JellyfinClient {
         )
     }
 
-    func libraries(userID: String) async throws -> [MediaLibrary] {
-        let request = try makeRequest(
-            path: "Users/\(userID)/Views",
-            queryItems: [
-                URLQueryItem(name: "includeExternalContent", value: "false")
-            ]
-        )
-        let result: MediaLibraryQueryResult = try await perform(request)
-        return result.items
-    }
-
-    func items(in library: MediaLibrary, userID: String) async throws -> [MediaItem] {
-        let request = try makeRequest(
-            path: "Items",
-            queryItems: [
-                URLQueryItem(name: "userId", value: userID),
-                URLQueryItem(name: "parentId", value: library.id),
-                URLQueryItem(name: "recursive", value: "true"),
-                URLQueryItem(name: "includeItemTypes", value: library.includedItemTypes),
-                URLQueryItem(name: "fields", value: "Overview,PrimaryImageAspectRatio,MediaSources"),
-                URLQueryItem(name: "sortBy", value: "SortName"),
-                URLQueryItem(name: "sortOrder", value: "Ascending"),
-                URLQueryItem(name: "enableUserData", value: "true"),
-                URLQueryItem(name: "enableImages", value: "true"),
-                URLQueryItem(name: "enableImageTypes", value: "Primary"),
-                URLQueryItem(name: "imageTypeLimit", value: "1"),
-            ]
-        )
-        let result: ItemQueryResult = try await perform(request)
-        return result.items
-    }
-
-    func episodes(seriesID: String, userID: String) async throws -> [MediaItem] {
-        let request = try makeRequest(
-            path: "Shows/\(seriesID)/Episodes",
-            queryItems: [
-                URLQueryItem(name: "userId", value: userID),
-                URLQueryItem(name: "fields", value: "Overview,MediaSources"),
-                URLQueryItem(name: "enableUserData", value: "true"),
-                URLQueryItem(name: "enableImages", value: "true"),
-                URLQueryItem(name: "enableImageTypes", value: "Primary"),
-                URLQueryItem(name: "imageTypeLimit", value: "1"),
-            ]
-        )
-        let result: ItemQueryResult = try await perform(request)
-        return result.items
-    }
-
-    func nextUp(seriesID: String, userID: String) async throws -> MediaItem? {
-        let request = try makeRequest(
-            path: "Shows/NextUp",
-            queryItems: [
-                URLQueryItem(name: "userId", value: userID),
-                URLQueryItem(name: "seriesId", value: seriesID),
-                URLQueryItem(name: "limit", value: "1"),
-                URLQueryItem(name: "fields", value: "Overview,MediaSources"),
-                URLQueryItem(name: "enableUserData", value: "true"),
-                URLQueryItem(name: "enableImages", value: "true"),
-                URLQueryItem(name: "enableImageTypes", value: "Primary"),
-                URLQueryItem(name: "imageTypeLimit", value: "1"),
-                URLQueryItem(name: "enableResumable", value: "true"),
-            ]
-        )
-        let result: ItemQueryResult = try await perform(request)
-        return result.items.first
-    }
-
-    func item(id: String, userID: String) async throws -> MediaItem {
-        let request = try makeRequest(
-            path: "Items/\(id)",
-            queryItems: [URLQueryItem(name: "userId", value: userID)]
-        )
-        return try await perform(request)
-    }
-
-    func liveTVChannels(userID: String) async throws -> [MediaItem] {
-        let request = try makeRequest(
-            path: "LiveTv/Channels",
-            queryItems: [
-                URLQueryItem(name: "userId", value: userID),
-                URLQueryItem(name: "addCurrentProgram", value: "true"),
-                URLQueryItem(name: "enableFavoriteSorting", value: "true"),
-                URLQueryItem(name: "fields", value: "Overview,MediaSources"),
-                URLQueryItem(name: "enableUserData", value: "true"),
-                URLQueryItem(name: "enableImages", value: "true"),
-                URLQueryItem(name: "enableImageTypes", value: "Primary"),
-                URLQueryItem(name: "imageTypeLimit", value: "1"),
-            ]
-        )
-        let result: ItemQueryResult = try await perform(request)
-        return result.items
-    }
-
     func imageRequest(for item: MediaItem, maxWidth: Int = 480) -> URLRequest? {
         guard let tag = item.imageTag else { return nil }
         return try? makeRequest(
@@ -259,7 +166,6 @@ extension JellyfinClient {
                         source: source,
                         engine: .vlc,
                         method: .directPlay,
-                        quality: quality,
                         playSessionID: response.playSessionID
                     )
                 }
@@ -278,7 +184,6 @@ extension JellyfinClient {
                         source: source,
                         engine: source.isNativeApplePlayback ? .native : .vlc,
                         method: .directPlay,
-                        quality: quality,
                         playSessionID: response.playSessionID
                     )
                 }
@@ -295,7 +200,6 @@ extension JellyfinClient {
                     source: source,
                     engine: .native,
                     method: .directStream,
-                    quality: quality,
                     playSessionID: response.playSessionID
                 )
             }
@@ -311,7 +215,6 @@ extension JellyfinClient {
                     source: source,
                     engine: .native,
                     method: .transcode,
-                    quality: quality,
                     playSessionID: response.playSessionID
                 )
             }
@@ -533,7 +436,7 @@ extension JellyfinClient {
         token: String
     ) -> URL? {
         endpointURL(
-            path: Self.directPlaybackPath(itemID: itemID, isAudio: isAudio),
+            path: "\(isAudio ? "Audio" : "Videos")/\(itemID)/stream",
             queryItems: [
                 URLQueryItem(name: "Static", value: "true"),
                 URLQueryItem(name: "MediaSourceId", value: sourceID),
@@ -542,20 +445,6 @@ extension JellyfinClient {
                 URLQueryItem(name: "api_key", value: token),
             ]
         )
-    }
-}
-
-extension JellyfinClient {
-    static func directPlaybackPath(itemID: String, isAudio: Bool) -> String {
-        "\(isAudio ? "Audio" : "Videos")/\(itemID)/stream"
-    }
-
-    static func subtitleStreamPath(
-        itemID: String,
-        mediaSourceID: String,
-        streamIndex: Int
-    ) -> String {
-        "Videos/\(itemID)/\(mediaSourceID)/Subtitles/\(streamIndex)/Stream.vtt"
     }
 }
 
@@ -596,11 +485,7 @@ extension JellyfinClient {
         token: String
     ) -> URL? {
         endpointURL(
-            path: Self.subtitleStreamPath(
-                itemID: itemID,
-                mediaSourceID: mediaSourceID,
-                streamIndex: streamIndex
-            ),
+            path: "Videos/\(itemID)/\(mediaSourceID)/Subtitles/\(streamIndex)/Stream.vtt",
             queryItems: [URLQueryItem(name: "api_key", value: token)]
         )
     }
@@ -675,7 +560,7 @@ extension JellyfinClient {
         return supplied
     }
 
-    private func makeRequest(
+    func makeRequest(
         path: String,
         queryItems: [URLQueryItem] = [],
         method: String = "GET"
@@ -705,7 +590,7 @@ extension JellyfinClient {
         return "MediaBrowser " + fields.joined(separator: ", ")
     }
 
-    private func perform<Response: Decodable>(_ request: URLRequest) async throws -> Response {
+    func perform<Response: Decodable>(_ request: URLRequest) async throws -> Response {
         let data = try await responseData(for: request)
         do {
             return try JSONDecoder().decode(Response.self, from: data)

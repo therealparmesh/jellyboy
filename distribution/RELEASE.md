@@ -13,7 +13,7 @@
 
 `MARKETING_VERSION` and `CURRENT_PROJECT_VERSION` are defined in `project.yml`. Increment the build number for every upload. Increment the marketing version for a user-visible release.
 
-Release from a clean `main`, include version changes in the same conventional commit as the product change, and push it before upload. Use `chore: prepare release` only when no product change remains.
+Keep one subject-only conventional commit per App Store version, with no commit body. Finish the fixes and verification, include the version changes in that same commit, and push a clean `main` before upload. Amend additional pre-release fixes into the unreleased commit rather than creating another release commit; do not amend an already published release. Use `chore: prepare release` only when no product change remains.
 
 ## Verify
 

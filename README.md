@@ -31,11 +31,13 @@ jellyboy is not affiliated with, endorsed by, or maintained by the Jellyfin proj
 
 - The library picker mirrors the signed-in user's named Jellyfin libraries and loads only the selected library's playable items. `LIVE TV` and `OFFLINE` remain separate utilities. Series open an episode list; channels use a dedicated live action.
 - Poster and channel thumbnails are requested with Jellyfin authentication and use the system URL cache.
+- Live TV shows the current program and its airing progress. Open a channel for its daily TV guide, current and upcoming programs, and descriptions. Guide dates and times follow the device's time zone; available listings depend on the server.
+- Hearts add or remove Jellyfin favorites for movies, shows, episodes, music, and channels. Favorites are stored per user on the server, shown throughout the app, and can be filtered within each library. Live TV lists favorite channels first. Refresh to pick up changes made in another client.
 - Up to three normalized recent server URLs are kept for quick switching. Usernames, passwords, and access tokens are never stored in that history; the active access token is stored in Keychain.
 - Movies and episodes use the same download menu and official-client bitrate ladders, with audio and subtitle selection. `MAXIMUM` copies or remuxes when possible; a reduced cap allows a progressive MP4/MP3 transcode. Text subtitles are saved next to the media, while bitmap subtitles can be burned into a converted download.
 - Download manifests omit tokens, network headers, source paths, and transcode URLs. One download or all downloaded media can be removed from the `OFFLINE` entry.
 
-Live TV downloads, EPG/DVR controls, Picture in Picture, background download continuation, profile switching, automatic episode playback, and scrub-preview thumbnails are intentionally outside the current app.
+Live TV downloads, recording/DVR controls, Picture in Picture, background download continuation, profile switching, automatic episode playback, and scrub-preview thumbnails are intentionally outside the current app.
 
 ## Game-informed interface
 
@@ -51,6 +53,8 @@ The interface behavior is measured from the English Pokémon Red/Blue game data,
 The pinned behavioral and palette references plus the implementation rules are recorded in [Design/GAME_REFERENCE.md](Design/GAME_REFERENCE.md). The font glyphs, frame pixels, and jellyfish mark are original jellyboy constructions rather than copied game tiles. `script/generate_app_icons.swift` keeps the 16-by-16 mark as its single source of truth and deterministically reproduces `Design/AppIcon.svg`, every required opaque app-icon size, and the identical black, pink, and white mark shown inside the app.
 
 ## Screenshots
+
+These screenshots show the published 1.0.4 release.
 
 | Device | Library                                              | Series                                             | Player                                             | Settings                                               |
 | ------ | ---------------------------------------------------- | -------------------------------------------------- | -------------------------------------------------- | ------------------------------------------------------ |

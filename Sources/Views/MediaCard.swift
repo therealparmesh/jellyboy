@@ -19,14 +19,27 @@ struct MediaCard: View {
                 .frame(width: proxy.size.width, height: proxy.size.height)
             }
             .aspectRatio(2.0 / 3.0, contentMode: .fit)
-            .overlay(alignment: .topTrailing) {
-                Text(badgeTitle)
-                    .font(.pixel(.caption2))
-                    .foregroundStyle(theme.panel)
-                    .padding(.horizontal, 6)
-                    .padding(.vertical, 4)
-                    .background(theme.ink)
-                    .padding(6)
+            .overlay(alignment: .top) {
+                HStack(alignment: .top, spacing: 6) {
+                    if store.isFavorite(item) {
+                        Image(systemName: "heart.fill")
+                            .font(.system(size: 14, weight: .semibold))
+                            .foregroundStyle(theme.panel)
+                            .padding(6)
+                            .background(theme.ink)
+                            .accessibilityHidden(true)
+                    }
+                    Spacer(minLength: 0)
+                    Text(badgeTitle)
+                        .font(.pixel(.caption2))
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.7)
+                        .foregroundStyle(theme.panel)
+                        .padding(.horizontal, 6)
+                        .padding(.vertical, 4)
+                        .background(theme.ink)
+                }
+                .padding(6)
             }
             .overlay(alignment: .bottom) {
                 if item.progress > 0 {
@@ -43,13 +56,9 @@ struct MediaCard: View {
                     .foregroundStyle(theme.ink)
 
                 HStack {
-                    if item.isLiveChannel {
-                        Text("LIVE NOW")
-                    } else {
-                        Text(item.productionYear.map(String.init) ?? "----")
-                    }
+                    Text(item.productionYear.map(String.init) ?? "----")
                     Spacer()
-                    if !item.isLiveChannel, let rating = item.communityRating {
+                    if let rating = item.communityRating {
                         Text(String(format: "R %.1f", rating))
                     }
                 }
@@ -89,6 +98,7 @@ struct MediaCard: View {
         if let year = item.productionYear { parts.append(String(year)) }
         if let rating = item.communityRating { parts.append(String(format: "RATING %.1f", rating)) }
         if item.progress > 0 { parts.append("\(Int(item.progress * 100)) PERCENT PLAYED") }
+        if store.isFavorite(item) { parts.append("FAVORITE") }
         if let phase = store.downloads.phase(for: item.id) { parts.append(phase.accessibilityTitle) }
         return parts.joined(separator: ", ")
     }

@@ -20,19 +20,23 @@ struct MediaDetailView: View {
                     #if os(iOS)
                         detailHeader
                     #endif
-                    ViewThatFits(in: .horizontal) {
-                        HStack(alignment: .top, spacing: 24) {
-                            poster
-                                .frame(width: 220)
-                            facts
-                                .frame(maxWidth: .infinity, alignment: .leading)
-                        }
+                    if currentItem.isLiveChannel {
+                        facts
+                    } else {
+                        ViewThatFits(in: .horizontal) {
+                            HStack(alignment: .top, spacing: 24) {
+                                poster
+                                    .frame(width: 220)
+                                facts
+                                    .frame(maxWidth: .infinity, alignment: .leading)
+                            }
 
-                        VStack(alignment: .leading, spacing: 18) {
-                            poster
-                                .frame(maxWidth: 240)
-                                .frame(maxWidth: .infinity)
-                            facts
+                            VStack(alignment: .leading, spacing: 18) {
+                                poster
+                                    .frame(maxWidth: 240)
+                                    .frame(maxWidth: .infinity)
+                                facts
+                            }
                         }
                     }
 
@@ -44,6 +48,8 @@ struct MediaDetailView: View {
                             onDownload: { downloadItem = $0 },
                             onClearDownload: { downloadToClear = $0 }
                         )
+                    } else if currentItem.isLiveChannel {
+                        LiveTVGuideView(channel: currentItem, store: store)
                     }
                 }
                 .padding(18)
@@ -94,7 +100,10 @@ struct MediaDetailView: View {
                     title: "CLEAR THIS DOWNLOAD?",
                     message: "REMOVE THE DOWNLOAD FROM THIS DEVICE. THE SERVER COPY STAYS SAFE.",
                     actionTitle: "CLEAR",
-                    onConfirm: { store.downloads.remove(downloadToClear) },
+                    onConfirm: {
+                        store.downloads.remove(downloadToClear)
+                        if isPresentingOffline { dismiss() }
+                    },
                     onDismiss: { self.downloadToClear = nil }
                 )
             }
@@ -155,6 +164,11 @@ struct MediaDetailView: View {
                         }
                     }
                     .buttonStyle(PixelButtonStyle())
+                    .disabled(isPresentingOffline && localRecord == nil)
+
+                    if !isPresentingOffline {
+                        FavoriteButton(item: currentItem, store: store)
+                    }
 
                     if !store.isDemo, !currentItem.isLiveChannel {
                         DownloadActionMenu(
@@ -168,22 +182,26 @@ struct MediaDetailView: View {
                 }
 
                 downloadStatus
+            } else {
+                FavoriteButton(item: currentItem, store: store, showsTitle: true)
             }
 
-            VStack(alignment: .leading, spacing: 10) {
-                Text("ABOUT")
-                    .font(.pixel(.caption))
-                Text(
-                    (currentItem.overview?.isEmpty == false ? currentItem.overview : nil)
-                        ?? "NO DESCRIPTION AVAILABLE."
-                )
-                .font(.pixel(.callout))
-                .lineSpacing(5)
-                .fixedSize(horizontal: false, vertical: true)
+            if !currentItem.isLiveChannel {
+                VStack(alignment: .leading, spacing: 10) {
+                    Text("ABOUT")
+                        .font(.pixel(.caption))
+                    Text(
+                        (currentItem.overview?.isEmpty == false ? currentItem.overview : nil)
+                            ?? "NO DESCRIPTION AVAILABLE."
+                    )
+                    .font(.pixel(.callout))
+                    .lineSpacing(5)
+                    .fixedSize(horizontal: false, vertical: true)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .foregroundStyle(theme.ink)
+                .pixelPanel()
             }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .foregroundStyle(theme.ink)
-            .pixelPanel()
         }
     }
 
@@ -217,18 +235,19 @@ struct MediaDetailView: View {
                 .foregroundStyle(theme.ink)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .pixelPanel(padding: 10)
+        } else if isPresentingOffline {
+            Text("THIS DOWNLOAD WAS CLEARED.")
+                .font(.pixel(.caption2))
+                .foregroundStyle(theme.ink)
         }
     }
 
     private var localRecord: OfflineDownload? {
-        let current = store.downloads.record(for: item.id)
-        guard let offlineDownload else { return current }
-        return current?.id == offlineDownload.id ? offlineDownload : current
+        store.downloads.record(for: item.id)
     }
 
     private var isPresentingOffline: Bool {
-        guard let offlineDownload else { return false }
-        return localRecord?.id == offlineDownload.id
+        offlineDownload != nil
     }
 
     private func play(_ offlineDownload: OfflineDownload?) {
@@ -241,7 +260,7 @@ struct MediaDetailView: View {
     }
 
     private var currentItem: MediaItem {
-        store.currentItem(for: item)
+        isPresentingOffline ? localRecord?.item ?? item : store.currentItem(for: item)
     }
 
 }

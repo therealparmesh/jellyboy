@@ -169,6 +169,7 @@ struct PixelConfirmationDialog: View {
 struct PixelSearchField: View {
     @Environment(GameBoyTheme.self) private var theme
     @Binding var text: String
+    var prompt = "SEARCH THIS LIBRARY"
 
     var body: some View {
         HStack(spacing: 9) {
@@ -176,7 +177,7 @@ struct PixelSearchField: View {
             TextField(
                 "",
                 text: $text,
-                prompt: Text("SEARCH THIS LIBRARY").foregroundStyle(theme.accent)
+                prompt: Text(prompt).foregroundStyle(theme.accent)
             )
             .textFieldStyle(.plain)
             .font(.pixel(.callout))
