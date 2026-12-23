@@ -27,61 +27,79 @@ final class ThemeTests: XCTestCase {
         XCTAssertEqual(Set(glyphs.prefix(alphanumericCount)).count, alphanumericCount)
     }
 
-    @MainActor
-    func testThemesUseExactCompatibilityPaletteColors() {
-        let expectations: [(GameVersion, GBCCompatibilityPalette)] = [
-            (
-                .blue,
-                GBCCompatibilityPalette(
-                    lightest: 0x7FFF,
-                    light: 0x7E8C,
-                    dark: 0x7C00,
-                    darkest: 0x0000
-                )
-            ),
-            (
-                .red,
-                GBCCompatibilityPalette(
-                    lightest: 0x7FFF,
-                    light: 0x421F,
-                    dark: 0x1CF2,
-                    darkest: 0x0000
-                )
-            ),
-        ]
-
-        for (version, palette) in expectations {
-            let theme = GameBoyTheme(gameVersion: version, persistsChanges: false)
-
-            XCTAssertEqual(theme.compatibilityPalette, palette)
-            assertColor(theme.screen, equalsRGB555: palette.light)
-            assertColor(theme.panel, equalsRGB555: palette.lightest)
-            assertColor(theme.ink, equalsRGB555: palette.darkest)
-            assertColor(theme.accent, equalsRGB555: palette.dark)
-        }
+    func testRGB555ColorDecodesRedGreenBlueChannels() {
+        assertColor(Color(rgb555: 0x001F), red: 1, green: 0, blue: 0)
+        assertColor(Color(rgb555: 0x03E0), red: 0, green: 1, blue: 0)
+        assertColor(Color(rgb555: 0x7C00), red: 0, green: 0, blue: 1)
+        assertColor(Color(rgb555: 0x7FFF), red: 1, green: 1, blue: 1)
+        assertColor(Color(rgb555: 0x0000), red: 0, green: 0, blue: 0)
     }
 
     @MainActor
-    func testThemeDefaultsToRed() throws {
+    func testThemesUseExactCompatibilityPaletteColors() {
+        let bluePalette = GBCCompatibilityPalette(
+            lightest: 0x7FFF,
+            light: 0x7E8C,
+            dark: 0x7C00,
+            darkest: 0x0000
+        )
+        let blueTheme = GameBoyTheme(gameVersion: .blue, persistsChanges: false)
+        XCTAssertEqual(blueTheme.compatibilityPalette, bluePalette)
+        assertColor(blueTheme.panel, red: 1, green: 1, blue: 1)
+        assertColor(blueTheme.screen, red: 12.0 / 31.0, green: 20.0 / 31.0, blue: 1)
+        assertColor(blueTheme.accent, red: 0, green: 0, blue: 1)
+        assertColor(blueTheme.ink, red: 0, green: 0, blue: 0)
+
+        let redPalette = GBCCompatibilityPalette(
+            lightest: 0x7FFF,
+            light: 0x421F,
+            dark: 0x1CF2,
+            darkest: 0x0000
+        )
+        let redTheme = GameBoyTheme(gameVersion: .red, persistsChanges: false)
+        XCTAssertEqual(redTheme.compatibilityPalette, redPalette)
+        assertColor(redTheme.panel, red: 1, green: 1, blue: 1)
+        assertColor(redTheme.screen, red: 1, green: 16.0 / 31.0, blue: 16.0 / 31.0)
+        assertColor(redTheme.accent, red: 18.0 / 31.0, green: 7.0 / 31.0, blue: 7.0 / 31.0)
+        assertColor(redTheme.ink, red: 0, green: 0, blue: 0)
+    }
+
+    @MainActor
+    func testThemeDefaultsToRedAndPersistsChanges() throws {
         let suiteName = "jellyboy-theme-defaults-tests-\(UUID().uuidString)"
         let defaults = try XCTUnwrap(UserDefaults(suiteName: suiteName))
         defer { defaults.removePersistentDomain(forName: suiteName) }
 
-        let theme = GameBoyTheme(persistsChanges: true, defaults: defaults)
+        let persisted = GameBoyTheme(persistsChanges: true, defaults: defaults)
+        XCTAssertEqual(persisted.gameVersion, .red)
 
-        XCTAssertEqual(theme.gameVersion, .red)
+        persisted.gameVersion = .blue
+        let reloaded = GameBoyTheme(persistsChanges: true, defaults: defaults)
+        XCTAssertEqual(reloaded.gameVersion, .blue)
+
+        let ephemeral = GameBoyTheme(persistsChanges: false, defaults: defaults)
+        XCTAssertEqual(ephemeral.gameVersion, .blue)
+        ephemeral.gameVersion = .red
+        let afterEphemeral = GameBoyTheme(persistsChanges: true, defaults: defaults)
+        XCTAssertEqual(afterEphemeral.gameVersion, .blue)
+
+        defaults.set("yellow", forKey: "jellyboy.game-version")
+        let fallback = GameBoyTheme(persistsChanges: true, defaults: defaults)
+        XCTAssertEqual(fallback.gameVersion, .red)
     }
 
     private func assertColor(
         _ color: Color,
-        equalsRGB555 value: UInt16,
+        red: Float,
+        green: Float,
+        blue: Float,
         file: StaticString = #filePath,
         line: UInt = #line
     ) {
         let resolved = color.resolve(in: EnvironmentValues())
-        XCTAssertEqual(resolved.red, Float(value & 0x1F) / 31, accuracy: 0.0001, file: file, line: line)
-        XCTAssertEqual(resolved.green, Float((value >> 5) & 0x1F) / 31, accuracy: 0.0001, file: file, line: line)
-        XCTAssertEqual(resolved.blue, Float((value >> 10) & 0x1F) / 31, accuracy: 0.0001, file: file, line: line)
+        XCTAssertEqual(resolved.red, red, accuracy: 0.0001, file: file, line: line)
+        XCTAssertEqual(resolved.green, green, accuracy: 0.0001, file: file, line: line)
+        XCTAssertEqual(resolved.blue, blue, accuracy: 0.0001, file: file, line: line)
         XCTAssertEqual(resolved.opacity, 1, accuracy: 0.0001, file: file, line: line)
     }
 }

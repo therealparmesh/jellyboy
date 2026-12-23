@@ -24,6 +24,15 @@
             uiView.activeTintColor = UIColor(color)
         }
 
+        static func dismantleUIView(_ uiView: AVRoutePickerView, coordinator: Coordinator) {
+            uiView.delegate = nil
+            if coordinator.isPresented {
+                Task { @MainActor in
+                    coordinator.isPresented = false
+                }
+            }
+        }
+
         final class Coordinator: NSObject, AVRoutePickerViewDelegate {
             @Binding var isPresented: Bool
 

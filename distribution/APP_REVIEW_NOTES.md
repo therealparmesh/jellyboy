@@ -23,7 +23,7 @@ The app accepts a server address chosen by the user. It supports HTTPS and also 
 
 jellyboy requests Jellyfin playback information for every online item. It uses Apple's AVPlayer for compatible media and the open-source VLCKit engine for additional direct-play formats. If local playback fails, or if the user selects a lower quality, the app can ask the selected server to remux or transcode.
 
-The app supports user-selected audio, subtitles, speed, quality, Live TV channels and program guides, server-side favorites, background audio, system media controls, compatible AirPlay routes, and app-private offline downloads. Guide listings depend on the selected server. It does not include DVR controls, Live TV recording, or Live TV downloads.
+The app supports user-selected audio, subtitles, speed, quality, Live TV channels and program guides, server-side favorites, iOS/iPadOS background audio, system media controls, and in-app AirPlay routing on compatible streams, plus app-private offline downloads. Guide listings depend on the selected server. It does not include DVR controls, Live TV recording, or Live TV downloads.
 
 During online playback, jellyboy sends Jellyfin's standard started, progress, and stopped session reports to the selected server. These reports include the item, playback method, selected tracks, and position so Jellyfin can provide resume and Next Up state.
 

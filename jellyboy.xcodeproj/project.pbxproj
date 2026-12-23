@@ -34,6 +34,7 @@
 		81991029B8639F95F932416A /* ThemeTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C7DEF1407471525BB7B0BB08 /* ThemeTests.swift */; };
 		919BC1959E476E9B8BFB6D66 /* FavoriteButton.swift in Sources */ = {isa = PBXBuildFile; fileRef = 025DF38FD059274B12853F87 /* FavoriteButton.swift */; };
 		9418B901BCB0600404D4CF16 /* LiveTVGuideView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2CF542FEA83AC9D300590F1A /* LiveTVGuideView.swift */; };
+		97F6FADB83A13BBA2BECFC7A /* OfflineDownloadAndKeychainTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 61506451C1BB3D01B45C4F21 /* OfflineDownloadAndKeychainTests.swift */; };
 		9EA4B7A790104551A716B047 /* audio-tracks.mp4 in Resources */ = {isa = PBXBuildFile; fileRef = 908AC2A4DA7B7EBE63DEABC1 /* audio-tracks.mp4 */; };
 		A4D58B409A85FA6223D2B24E /* MediaCard.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0D3723FD97F9FD91DF183E69 /* MediaCard.swift */; };
 		A4D97D302C0FC07A9C56EF5B /* JellyfinClientTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = AFEC260B1CBB968BECBAF0CB /* JellyfinClientTests.swift */; };
@@ -82,6 +83,7 @@
 		4A9DF0406305DC943BF27DAE /* JellyfinModels.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = JellyfinModels.swift; sourceTree = "<group>"; };
 		4DFAC36F64948A9E119F3FC2 /* application.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = application.swift; sourceTree = "<group>"; };
 		5E0FDEE8E17F2A2CA997D294 /* LiveTVAndFavoritesTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LiveTVAndFavoritesTests.swift; sourceTree = "<group>"; };
+		61506451C1BB3D01B45C4F21 /* OfflineDownloadAndKeychainTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OfflineDownloadAndKeychainTests.swift; sourceTree = "<group>"; };
 		62A73FE2F96B4A95AD50317B /* OfflineModels.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OfflineModels.swift; sourceTree = "<group>"; };
 		6D94745D2121724A04757C6D /* DownloadActionMenu.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DownloadActionMenu.swift; sourceTree = "<group>"; };
 		712AB3C3607DCFE5CF2756F8 /* jellyboyTests.xctest */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.cfbundle; path = jellyboyTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
@@ -187,6 +189,7 @@
 			children = (
 				AFEC260B1CBB968BECBAF0CB /* JellyfinClientTests.swift */,
 				5E0FDEE8E17F2A2CA997D294 /* LiveTVAndFavoritesTests.swift */,
+				61506451C1BB3D01B45C4F21 /* OfflineDownloadAndKeychainTests.swift */,
 				8B9E0CA64D1D2584B9A1E89D /* PlaybackTests.swift */,
 				C7DEF1407471525BB7B0BB08 /* ThemeTests.swift */,
 				3313FEF7FF146B8B7918352A /* Fixtures */,
@@ -436,6 +439,7 @@
 			files = (
 				A4D97D302C0FC07A9C56EF5B /* JellyfinClientTests.swift in Sources */,
 				B6F6148904FBA9E7E1402AEA /* LiveTVAndFavoritesTests.swift in Sources */,
+				97F6FADB83A13BBA2BECFC7A /* OfflineDownloadAndKeychainTests.swift in Sources */,
 				FED3A839E56595785255BF24 /* PlaybackTests.swift in Sources */,
 				81991029B8639F95F932416A /* ThemeTests.swift in Sources */,
 			);
@@ -460,6 +464,7 @@
 				CODE_SIGN_IDENTITY = "iPhone Developer";
 				"ENABLE_HARDENED_RUNTIME[sdk=macosx*]" = YES;
 				INFOPLIST_FILE = Info.plist;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
 					"@executable_path/Frameworks",
@@ -467,6 +472,7 @@
 				"LD_RUNPATH_SEARCH_PATHS[sdk=iphoneos*]" = "$(inherited) @executable_path/Frameworks";
 				"LD_RUNPATH_SEARCH_PATHS[sdk=iphonesimulator*]" = "$(inherited) @executable_path/Frameworks";
 				"LD_RUNPATH_SEARCH_PATHS[sdk=macosx*]" = "$(inherited) @executable_path/../Frameworks";
+				MACOSX_DEPLOYMENT_TARGET = 14.0;
 				PRODUCT_BUNDLE_IDENTIFIER = com.parmesh.jellyboy;
 				PRODUCT_NAME = jellyboy;
 				SDKROOT = auto;
@@ -487,6 +493,7 @@
 				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
 				"ENABLE_HARDENED_RUNTIME[sdk=macosx*]" = YES;
 				INFOPLIST_FILE = Info.plist;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
 					"@executable_path/Frameworks",
@@ -494,6 +501,7 @@
 				"LD_RUNPATH_SEARCH_PATHS[sdk=iphoneos*]" = "$(inherited) @executable_path/Frameworks";
 				"LD_RUNPATH_SEARCH_PATHS[sdk=iphonesimulator*]" = "$(inherited) @executable_path/Frameworks";
 				"LD_RUNPATH_SEARCH_PATHS[sdk=macosx*]" = "$(inherited) @executable_path/../Frameworks";
+				MACOSX_DEPLOYMENT_TARGET = 14.0;
 				PRODUCT_BUNDLE_IDENTIFIER = com.parmesh.jellyboy;
 				PRODUCT_NAME = jellyboy;
 				SDKROOT = auto;
@@ -542,7 +550,7 @@
 				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
 				CODE_SIGN_STYLE = Automatic;
 				COPY_PHASE_STRIP = NO;
-				CURRENT_PROJECT_VERSION = 13;
+				CURRENT_PROJECT_VERSION = 14;
 				DEBUG_INFORMATION_FORMAT = dwarf;
 				DEVELOPMENT_TEAM = 7654L3CX5L;
 				ENABLE_STRICT_OBJC_MSGSEND = YES;
@@ -564,7 +572,7 @@
 				GCC_WARN_UNUSED_VARIABLE = YES;
 				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
 				MACOSX_DEPLOYMENT_TARGET = 14.0;
-				MARKETING_VERSION = 1.0.5;
+				MARKETING_VERSION = 1.0.6;
 				MTL_ENABLE_DEBUG_INFO = INCLUDE_SOURCE;
 				MTL_FAST_MATH = YES;
 				ONLY_ACTIVE_ARCH = YES;
@@ -582,11 +590,13 @@
 			buildSettings = {
 				BUNDLE_LOADER = "$(TEST_HOST)";
 				GENERATE_INFOPLIST_FILE = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
 					"@executable_path/Frameworks",
 					"@loader_path/Frameworks",
 				);
+				MACOSX_DEPLOYMENT_TARGET = 14.0;
 				PRODUCT_BUNDLE_IDENTIFIER = com.parmesh.jellyboy.tests;
 				SDKROOT = auto;
 				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator macosx";
@@ -636,7 +646,7 @@
 				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
 				CODE_SIGN_STYLE = Automatic;
 				COPY_PHASE_STRIP = NO;
-				CURRENT_PROJECT_VERSION = 13;
+				CURRENT_PROJECT_VERSION = 14;
 				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
 				DEVELOPMENT_TEAM = 7654L3CX5L;
 				ENABLE_NS_ASSERTIONS = NO;
@@ -652,7 +662,7 @@
 				GCC_WARN_UNUSED_VARIABLE = YES;
 				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
 				MACOSX_DEPLOYMENT_TARGET = 14.0;
-				MARKETING_VERSION = 1.0.5;
+				MARKETING_VERSION = 1.0.6;
 				MTL_ENABLE_DEBUG_INFO = NO;
 				MTL_FAST_MATH = YES;
 				PRODUCT_NAME = "$(TARGET_NAME)";
@@ -669,11 +679,13 @@
 			buildSettings = {
 				BUNDLE_LOADER = "$(TEST_HOST)";
 				GENERATE_INFOPLIST_FILE = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
 					"@executable_path/Frameworks",
 					"@loader_path/Frameworks",
 				);
+				MACOSX_DEPLOYMENT_TARGET = 14.0;
 				PRODUCT_BUNDLE_IDENTIFIER = com.parmesh.jellyboy.tests;
 				SDKROOT = auto;
 				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator macosx";

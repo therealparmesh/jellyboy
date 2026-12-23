@@ -28,7 +28,7 @@ Use the heart on a movie, show, episode, music item, or channel to add or remove
 
 ## Playback and Live TV
 
-Video starts with the entire picture fitted against black. Tap to show or hide the controls. During playback they fade away after four idle seconds; they stay available while paused, using a menu or the AirPlay picker, or using VoiceOver. The expand button fills the screen by cropping the picture's edges; tap it again to restore the entire picture. Both modes work in portrait and landscape. Audio controls stay visible.
+Video starts with the entire picture fitted against black. Tap to show or hide the controls. During playback they fade away after four idle seconds; they stay available while paused, using a menu or the in-app AirPlay picker on iOS/iPadOS, or using VoiceOver. The expand button fills the screen by cropping the picture's edges; tap it again to restore the entire picture. Both modes work in portrait and landscape. Audio controls stay visible.
 
 Changing quality preserves your playback position, pause state, and subtitle choice, including Off. While paused, quality and track changes take effect when you press Play.
 
@@ -40,7 +40,7 @@ Live TV lists channels with current program information and favorite channels fi
 
 Live TV availability and guide data depend on the selected server. If no listings appear, check the guide provider in Jellyfin or choose another date. A guide error does not prevent channel playback. Direct live sources use VLC; server-remuxed or transcoded streams try Apple's player first, with VLC as the local fallback. Recording and DVR controls are not supported.
 
-For AirPlay video, choose media that uses the AV engine. VLC-only media may need Jellyfin conversion before an AirPlay destination can play it. Background audio and system media controls are available after playback starts.
+On iOS and iPadOS, use the in-app AirPlay picker with media that uses the AV engine; VLC-only media may need Jellyfin conversion before an AirPlay destination can play it. iOS and iPadOS background audio and system media controls are available after playback starts.
 
 ## Audio and subtitles
 
@@ -48,7 +48,7 @@ Playback starts with Jellyfin's per-user audio and subtitle choices when provide
 
 ## Downloads
 
-Use the options menu on a movie or episode to choose download quality, audio, and subtitles. Maximum quality copies or remuxes when possible; a lower bitrate may ask the server to transcode. The same menu can play, replace, or remove one download; open Offline to clear all downloaded media.
+Use the options menu on a movie, episode, or music item to choose download quality, and audio or subtitle tracks where available. Maximum quality copies or remuxes when possible; a lower bitrate may ask the server to transcode. The same menu can play, replace, or remove one download; open Offline to clear all downloaded media.
 
 If a replacement download fails, the previous copy stays available to play or clear. Open the title for the failure message, then use its options menu to retry or dismiss the error.
 

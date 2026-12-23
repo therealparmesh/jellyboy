@@ -91,9 +91,7 @@ struct ConnectView: View {
                         }
                         .buttonStyle(PixelButtonStyle())
                         .accessibilityIdentifier("connect.submit")
-                        .disabled(
-                            server.trimmingCharacters(in: .whitespaces).isEmpty
-                                || username.trimmingCharacters(in: .whitespaces).isEmpty || store.isConnecting)
+                        .disabled(!canConnect)
                     }
                     .pixelPanel()
 
@@ -199,7 +197,14 @@ struct ConnectView: View {
             .foregroundStyle(theme.ink)
     }
 
+    private var canConnect: Bool {
+        !server.trimmingCharacters(in: .whitespaces).isEmpty
+            && !username.trimmingCharacters(in: .whitespaces).isEmpty
+            && !store.isConnecting
+    }
+
     private func connect() {
+        guard canConnect else { return }
         Task {
             await store.connect(server: server, username: username, password: password)
         }

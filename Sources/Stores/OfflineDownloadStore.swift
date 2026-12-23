@@ -4,6 +4,11 @@ import Observation
 @MainActor
 @Observable
 final class OfflineDownloadStore {
+    private struct ActiveEntry {
+        let item: MediaItem
+        var phase: OfflineDownloadPhase
+    }
+
     private struct ActiveDownload {
         let id: UUID
         let directoryURL: URL
@@ -11,16 +16,21 @@ final class OfflineDownloadStore {
     }
 
     private(set) var records: [OfflineDownload] = []
-    private(set) var phases: [String: OfflineDownloadPhase] = [:]
-    private(set) var activeItems: [String: MediaItem] = [:]
+    private var activeEntries: [String: ActiveEntry] = [:]
 
     @ObservationIgnored private var activeDownloads: [String: ActiveDownload] = [:]
+    @ObservationIgnored private let session: URLSession
     @ObservationIgnored let rootURL: URL
 
-    init(rootURL: URL? = nil) {
+    init(rootURL: URL? = nil, session: URLSession = .shared) {
         self.rootURL = rootURL ?? Self.defaultRootURL
+        self.session = session
         prepareRoot()
         loadManifest()
+    }
+
+    var phases: [String: OfflineDownloadPhase] {
+        activeEntries.mapValues(\.phase)
     }
 
     var totalByteCount: Int64 {
@@ -28,10 +38,10 @@ final class OfflineDownloadStore {
     }
 
     var listedItems: [MediaItem] {
-        let active = activeItems.values.sorted {
+        let active = activeEntries.values.map(\.item).sorted {
             $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending
         }
-        let activeIDs = Set(activeItems.keys)
+        let activeIDs = Set(activeEntries.keys)
         return active + records.lazy.filter { !activeIDs.contains($0.item.id) }.map(\.item)
     }
 
@@ -44,7 +54,7 @@ final class OfflineDownloadStore {
     }
 
     func phase(for itemID: String) -> OfflineDownloadPhase? {
-        phases[itemID]
+        activeEntries[itemID]?.phase
     }
 
     func mediaURL(for record: OfflineDownload) -> URL {
@@ -66,8 +76,7 @@ final class OfflineDownloadStore {
     ) {
         guard activeDownloads[item.id] == nil else { return }
         let session = store.session
-        phases[item.id] = .preparing
-        activeItems[item.id] = item
+        activeEntries[item.id] = ActiveEntry(item: item, phase: .preparing)
 
         let operationID = UUID()
         let directoryURL = rootURL.appendingPathComponent(
@@ -104,15 +113,10 @@ final class OfflineDownloadStore {
     }
 
     func cancel(itemID: String) {
-        guard let download = activeDownloads.removeValue(forKey: itemID) else {
-            phases[itemID] = nil
-            activeItems[itemID] = nil
-            return
-        }
+        activeEntries[itemID] = nil
+        guard let download = activeDownloads.removeValue(forKey: itemID) else { return }
         download.task.cancel()
         removeDirectory(download.directoryURL)
-        phases[itemID] = nil
-        activeItems[itemID] = nil
     }
 
     func clearAll() {
@@ -121,8 +125,7 @@ final class OfflineDownloadStore {
         for download in downloads {
             download.task.cancel()
         }
-        phases.removeAll()
-        activeItems.removeAll()
+        activeEntries.removeAll()
         for download in downloads {
             removeDirectory(download.directoryURL)
         }
@@ -146,7 +149,7 @@ final class OfflineDownloadStore {
             let preparation = try await store.offlinePreparation(for: item, options: options)
             try checkCurrent(operationID: operationID, itemID: item.id)
             try FileManager.default.createDirectory(at: directoryURL, withIntermediateDirectories: true)
-            phases[item.id] = .downloading
+            activeEntries[item.id]?.phase = .downloading
 
             let mediaExtension = Self.safeFileExtension(preparation.mediaFileExtension)
             let mediaFilename = "media.\(mediaExtension)"
@@ -216,21 +219,18 @@ final class OfflineDownloadStore {
             if let previous {
                 removeDirectory(previous.directoryURL(in: rootURL))
             }
-            phases[item.id] = nil
-            activeItems[item.id] = nil
+            activeEntries[item.id] = nil
         } catch is CancellationError {
             removeDirectory(directoryURL)
             guard isCurrent(operationID: operationID, itemID: item.id) else { return }
-            phases[item.id] = nil
-            activeItems[item.id] = nil
+            activeEntries[item.id] = nil
         } catch {
             removeDirectory(directoryURL)
             guard isCurrent(operationID: operationID, itemID: item.id) else { return }
             if Task.isCancelled || (error as? URLError)?.code == .cancelled {
-                phases[item.id] = nil
-                activeItems[item.id] = nil
+                activeEntries[item.id] = nil
             } else {
-                phases[item.id] = .failed(
+                activeEntries[item.id]?.phase = .failed(
                     (error as? LocalizedError)?.errorDescription ?? "THE DOWNLOAD FAILED."
                 )
             }
@@ -258,7 +258,7 @@ final class OfflineDownloadStore {
     }
 
     private func download(_ request: URLRequest, to destination: URL) async throws -> Int64 {
-        let (temporaryURL, response) = try await URLSession.shared.download(for: request)
+        let (temporaryURL, response) = try await session.download(for: request)
         return try moveDownloadedFile(temporaryURL, response: response, to: destination)
     }
 
@@ -267,6 +267,11 @@ final class OfflineDownloadStore {
         response: URLResponse,
         to destination: URL
     ) throws -> Int64 {
+        defer {
+            if FileManager.default.fileExists(atPath: temporaryURL.path) {
+                try? FileManager.default.removeItem(at: temporaryURL)
+            }
+        }
         guard let httpResponse = response as? HTTPURLResponse,
             (200..<300).contains(httpResponse.statusCode)
         else {
@@ -343,7 +348,9 @@ final class OfflineDownloadStore {
     private var manifestURL: URL {
         rootURL.appendingPathComponent("manifest.json")
     }
+}
 
+extension OfflineDownloadStore {
     private static var defaultRootURL: URL {
         let applicationSupportURL = URL.applicationSupportDirectory
         let containerURL = applicationSupportURL.appendingPathComponent("jellyboy", isDirectory: true)
@@ -355,14 +362,16 @@ final class OfflineDownloadStore {
 
     static func normalizeContainerName(in parentURL: URL, to containerURL: URL) {
         let fileManager = FileManager.default
+        let targetName = containerURL.lastPathComponent
+        let normalizedTargetName = targetName.lowercased()
         guard
             let contents = try? fileManager.contentsOfDirectory(
                 at: parentURL,
                 includingPropertiesForKeys: nil
             ),
-            !contents.contains(where: { $0.lastPathComponent == containerURL.lastPathComponent }),
+            !contents.contains(where: { $0.lastPathComponent == targetName }),
             let differentlyCasedURL = contents.first(where: {
-                $0.lastPathComponent.lowercased() == containerURL.lastPathComponent
+                $0.lastPathComponent.lowercased() == normalizedTargetName
             })
         else { return }
 

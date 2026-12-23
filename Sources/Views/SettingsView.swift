@@ -5,6 +5,7 @@ struct SettingsView: View {
 
     @Environment(GameBoyTheme.self) private var theme
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.openURL) private var openURL
     @State private var showsChangeServerConfirmation = false
 
     var body: some View {
@@ -67,9 +68,9 @@ struct SettingsView: View {
                         Text("HELP")
                             .font(.pixel(.caption))
                         HStack(spacing: 10) {
-                            Link("SUPPORT", destination: Self.supportURL)
+                            Button("SUPPORT") { openURL(Self.supportURL) }
                                 .buttonStyle(PixelOutlineButtonStyle())
-                            Link("PRIVACY", destination: Self.privacyURL)
+                            Button("PRIVACY") { openURL(Self.privacyURL) }
                                 .buttonStyle(PixelOutlineButtonStyle())
                         }
                     }

@@ -2,8 +2,16 @@ import Foundation
 import Security
 
 struct KeychainSessionStore {
-    private let service = "com.parmesh.jellyboy.session"
-    private let account = "current-session"
+    private let service: String
+    private let account: String
+
+    init(
+        service: String = "com.parmesh.jellyboy.session",
+        account: String = "current-session"
+    ) {
+        self.service = service
+        self.account = account
+    }
 
     func load() throws -> JellyfinSession? {
         let query: [String: Any] = [

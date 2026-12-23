@@ -62,7 +62,12 @@ struct JellyfinClient {
     func resolvedServerURL() async throws -> URL {
         let request = try makeRequest(path: "System/Info/Public")
         let (data, response) = try await response(for: request)
-        let server = try JSONDecoder().decode(PublicSystemInfo.self, from: data)
+        let server: PublicSystemInfo
+        do {
+            server = try JSONDecoder().decode(PublicSystemInfo.self, from: data)
+        } catch {
+            throw JellyfinError.decoding
+        }
         guard !server.id.isEmpty else { throw JellyfinError.invalidResponse }
 
         guard let responseURL = response.url,
@@ -233,7 +238,7 @@ extension JellyfinClient {
             subtitleStreamIndex: nil
         )
         guard
-            let source = offlineSource(
+            let candidate = offlineCandidate(
                 in: response,
                 for: item,
                 quality: .maximum,
@@ -243,7 +248,7 @@ extension JellyfinClient {
         else {
             throw OfflineDownloadError.noSource
         }
-        return source
+        return candidate.source
     }
 
     func offlinePreparation(
@@ -262,7 +267,7 @@ extension JellyfinClient {
             subtitleStreamIndex: options.subtitleStreamIndex ?? -1
         )
         guard
-            let source = offlineSource(
+            let candidate = offlineCandidate(
                 in: response,
                 for: item,
                 quality: options.quality,
@@ -273,54 +278,40 @@ extension JellyfinClient {
             throw OfflineDownloadError.noSource
         }
 
-        let selectedSubtitle = source.subtitleStreams.first { $0.index == options.subtitleStreamIndex }
-        let requiresBurnIn = selectedSubtitle?.requiresBurnInForOffline == true
-        let mustTranscode =
-            exceedsBitrateLimit(source, maximumBitrate: options.quality.maximumBitrate)
-            || requiresBurnIn
+        let source = candidate.source
+        let method = candidate.method
         let downloadURL: URL
-        let method: PlaybackMethod
         let mediaFileExtension: String
 
-        if mustTranscode {
-            guard source.supportsTranscoding,
-                let value = source.transcodingURL,
+        switch method {
+        case .directPlay:
+            guard
+                let url = directPlaybackURL(
+                    itemID: item.id,
+                    isAudio: item.isAudio,
+                    sourceID: source.id ?? item.id,
+                    playSessionID: response.playSessionID,
+                    token: accessToken
+                )
+            else {
+                throw OfflineDownloadError.noProgressiveStream
+            }
+            downloadURL = url
+            mediaFileExtension = source.primaryContainer ?? (item.isAudio ? "audio" : "video")
+        case .directStream, .transcode:
+            guard let value = source.transcodingURL,
                 let url = authenticatedServerURL(from: value, token: accessToken)
             else {
                 throw OfflineDownloadError.noProgressiveStream
             }
             downloadURL = url
-            method = .transcode
             mediaFileExtension = item.isAudio ? "mp3" : "mp4"
-        } else if source.supportsDirectPlay,
-            let url = directPlaybackURL(
-                itemID: item.id,
-                isAudio: item.isAudio,
-                sourceID: source.id ?? item.id,
-                playSessionID: response.playSessionID,
-                token: accessToken
-            )
-        {
-            downloadURL = url
-            method = .directPlay
-            mediaFileExtension = source.primaryContainer ?? (item.isAudio ? "audio" : "video")
-        } else if source.supportsDirectStream,
-            let value = source.transcodingURL,
-            let url = authenticatedServerURL(from: value, token: accessToken)
-        {
-            downloadURL = url
-            method = .directStream
-            mediaFileExtension = item.isAudio ? "mp3" : "mp4"
-        } else if source.supportsTranscoding,
-            let value = source.transcodingURL,
-            let url = authenticatedServerURL(from: value, token: accessToken)
-        {
-            downloadURL = url
-            method = .transcode
-            mediaFileExtension = item.isAudio ? "mp3" : "mp4"
-        } else {
+        case .offline:
             throw OfflineDownloadError.noProgressiveStream
         }
+
+        let selectedSubtitle = source.subtitleStreams.first { $0.index == options.subtitleStreamIndex }
+        let requiresBurnIn = selectedSubtitle?.requiresBurnInForOffline == true
 
         let subtitleURL: URL?
         if let selectedSubtitle, !requiresBurnIn {
@@ -525,25 +516,10 @@ extension JellyfinClient {
     }
 
     private func isSameOrigin(_ components: URLComponents) -> Bool {
-        guard components.scheme?.caseInsensitiveCompare(baseURL.scheme ?? "") == .orderedSame,
-            components.host?.caseInsensitiveCompare(baseURL.host ?? "") == .orderedSame
-        else {
-            return false
-        }
-
-        func effectivePort(for value: URLComponents) -> Int? {
-            if let port = value.port { return port }
-            switch value.scheme?.lowercased() {
-            case "http": return 80
-            case "https": return 443
-            default: return nil
-            }
-        }
-
         guard let baseComponents = URLComponents(url: baseURL, resolvingAgainstBaseURL: false) else {
             return false
         }
-        return effectivePort(for: components) == effectivePort(for: baseComponents)
+        return components.hasSameOrigin(as: baseComponents)
     }
 
     private func liveDirectPlaybackURL(from source: PlaybackMediaSource, token: String) -> URL? {
@@ -609,32 +585,42 @@ extension JellyfinClient {
         try await performEmpty(request)
     }
 
-    private func offlineSource(
+    private struct OfflineCandidate {
+        let source: PlaybackMediaSource
+        let method: PlaybackMethod
+        let rank: Int
+    }
+
+    private func offlineCandidate(
         in response: PlaybackInfoResponse,
         for item: MediaItem,
         quality: PlaybackQuality,
         audioStreamIndex: Int?,
         subtitleStreamIndex: Int?
-    ) -> PlaybackMediaSource? {
+    ) -> OfflineCandidate? {
         let sources = eligibleSources(
             in: response,
             for: item,
             audioStreamIndex: audioStreamIndex,
             subtitleStreamIndex: subtitleStreamIndex
         )
-
-        for rank in 0...2 {
-            if let source = sources.first(where: {
-                offlineRank(
-                    $0,
+        var best: OfflineCandidate?
+        for source in sources {
+            guard
+                let candidate = offlineCandidate(
+                    for: source,
                     quality: quality,
                     subtitleStreamIndex: subtitleStreamIndex
-                ) == rank
-            }) {
-                return source
+                )
+            else { continue }
+            if let currentBest = best {
+                if candidate.rank < currentBest.rank { best = candidate }
+            } else {
+                best = candidate
             }
+            if candidate.rank == 0 { break }
         }
-        return nil
+        return best
     }
 
     private func eligibleSources(
@@ -656,23 +642,30 @@ extension JellyfinClient {
         }
     }
 
-    private func offlineRank(
-        _ source: PlaybackMediaSource,
+    private func offlineCandidate(
+        for source: PlaybackMediaSource,
         quality: PlaybackQuality,
         subtitleStreamIndex: Int?
-    ) -> Int {
+    ) -> OfflineCandidate? {
         let selectedSubtitle = source.subtitleStreams.first { $0.index == subtitleStreamIndex }
         let requiresTranscode =
             selectedSubtitle?.requiresBurnInForOffline == true
             || exceedsBitrateLimit(source, maximumBitrate: quality.maximumBitrate)
 
         if requiresTranscode {
-            return source.supportsTranscoding && source.transcodingURL != nil ? 2 : Int.max
+            guard source.supportsTranscoding, source.transcodingURL != nil else { return nil }
+            return OfflineCandidate(source: source, method: .transcode, rank: 2)
         }
-        if source.supportsDirectPlay { return 0 }
-        if source.supportsDirectStream && source.transcodingURL != nil { return 1 }
-        if source.supportsTranscoding && source.transcodingURL != nil { return 2 }
-        return Int.max
+        if source.supportsDirectPlay {
+            return OfflineCandidate(source: source, method: .directPlay, rank: 0)
+        }
+        if source.supportsDirectStream, source.transcodingURL != nil {
+            return OfflineCandidate(source: source, method: .directStream, rank: 1)
+        }
+        if source.supportsTranscoding, source.transcodingURL != nil {
+            return OfflineCandidate(source: source, method: .transcode, rank: 2)
+        }
+        return nil
     }
 
     private func performEmpty(_ request: URLRequest) async throws {
@@ -713,6 +706,30 @@ extension JellyfinClient {
             return nil
         }
         return (object["Message"] as? String) ?? (object["message"] as? String)
+    }
+}
+
+extension URLComponents {
+    var effectivePort: Int? {
+        if let port { return port }
+        switch scheme?.lowercased() {
+        case "http": return 80
+        case "https": return 443
+        default: return nil
+        }
+    }
+
+    func hasSameOrigin(as other: URLComponents) -> Bool {
+        guard let lhsScheme = scheme?.lowercased(),
+            let rhsScheme = other.scheme?.lowercased(),
+            let lhsHost = host?.lowercased(),
+            let rhsHost = other.host?.lowercased()
+        else {
+            return false
+        }
+        return lhsScheme == rhsScheme
+            && lhsHost == rhsHost
+            && effectivePort == other.effectivePort
     }
 }
 

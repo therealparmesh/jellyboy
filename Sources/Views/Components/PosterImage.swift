@@ -2,8 +2,10 @@ import SwiftUI
 
 #if os(iOS)
     import UIKit
+    private typealias PlatformImage = UIImage
 #elseif os(macOS)
     import AppKit
+    private typealias PlatformImage = NSImage
 #endif
 
 struct PosterImage: View {
@@ -12,77 +14,94 @@ struct PosterImage: View {
     var localURL: URL? = nil
 
     @Environment(GameBoyTheme.self) private var theme
-    @State private var imageData: Data?
+    @State private var loadedImage: PlatformImage?
     @State private var didFail = false
 
     var body: some View {
-        ZStack {
-            if let imageData, let image = platformImage(from: imageData) {
-                if item.isLiveChannel {
-                    theme.panel
-                    image
-                        .resizable()
-                        .interpolation(.none)
-                        .scaledToFit()
-                        .padding(12)
-                        .saturation(0.42)
-                        .contrast(1.18)
-                } else {
-                    image
-                        .resizable()
-                        .interpolation(.none)
-                        .scaledToFill()
-                        .saturation(0.42)
-                        .contrast(1.18)
-                }
-            } else {
-                PixelPoster(
-                    item: item,
-                    isLoading: imageData == nil && localURL == nil && request != nil && !didFail
-                )
-            }
-        }
-        .clipped()
-        .task(id: localURL ?? request?.url) {
-            imageData = nil
-            didFail = false
-            do {
-                let data: Data
-                if let localURL {
-                    data = try await Task.detached(priority: .utility) {
-                        try Data(contentsOf: localURL, options: .mappedIfSafe)
-                    }.value
-                } else if let request {
-                    let (downloaded, response) = try await URLSession.shared.data(for: request)
-                    guard let response = response as? HTTPURLResponse,
-                        (200..<300).contains(response.statusCode)
-                    else {
-                        throw URLError(.badServerResponse)
+        Color.clear
+            .overlay {
+                if let loadedImage {
+                    let image = swiftUIImage(from: loadedImage)
+                    if item.isLiveChannel {
+                        ZStack {
+                            theme.panel
+                            image
+                                .resizable()
+                                .interpolation(.none)
+                                .scaledToFit()
+                                .padding(12)
+                                .saturation(0.42)
+                                .contrast(1.18)
+                        }
+                    } else {
+                        image
+                            .resizable()
+                            .interpolation(.none)
+                            .scaledToFill()
+                            .saturation(0.42)
+                            .contrast(1.18)
                     }
-                    guard !downloaded.isEmpty else { throw URLError(.zeroByteResource) }
-                    data = downloaded
                 } else {
-                    return
+                    PixelPoster(
+                        item: item,
+                        isLoading: loadedImage == nil && localURL == nil && request != nil && !didFail
+                    )
                 }
-                try Task.checkCancellation()
-                imageData = data
-            } catch is CancellationError {
-                return
-            } catch {
-                guard !Task.isCancelled else { return }
-                didFail = true
             }
-        }
-        .accessibilityLabel("Poster for \(item.name)")
+            .clipped()
+            .task(id: localURL ?? request?.url) {
+                loadedImage = nil
+                didFail = false
+                do {
+                    let decoded: PlatformImage?
+                    if let localURL {
+                        decoded = try await Task.detached(priority: .utility) {
+                            let data = try Data(contentsOf: localURL, options: .mappedIfSafe)
+                            return Self.decodeImage(from: data)
+                        }.value
+                    } else if let request {
+                        let (downloaded, response) = try await URLSession.shared.data(for: request)
+                        guard let response = response as? HTTPURLResponse,
+                            (200..<300).contains(response.statusCode)
+                        else {
+                            throw URLError(.badServerResponse)
+                        }
+                        guard !downloaded.isEmpty else { throw URLError(.zeroByteResource) }
+                        decoded = await Task.detached(priority: .utility) {
+                            Self.decodeImage(from: downloaded)
+                        }.value
+                    } else {
+                        return
+                    }
+                    try Task.checkCancellation()
+                    if let decoded {
+                        loadedImage = decoded
+                    } else {
+                        didFail = true
+                    }
+                } catch is CancellationError {
+                    return
+                } catch {
+                    guard !Task.isCancelled else { return }
+                    didFail = true
+                }
+            }
+            .accessibilityLabel("Poster for \(item.name)")
     }
 
-    private func platformImage(from data: Data) -> Image? {
+    private static func decodeImage(from data: Data) -> PlatformImage? {
         #if os(iOS)
-            guard let image = UIImage(data: data) else { return nil }
-            return Image(uiImage: image)
+            UIImage(data: data)
         #elseif os(macOS)
-            guard let image = NSImage(data: data) else { return nil }
-            return Image(nsImage: image)
+            NSImage(data: data)
+        #endif
+    }
+
+    private func swiftUIImage(from platformImage: PlatformImage) -> Image {
+        #if os(iOS)
+            Image(uiImage: platformImage)
+        #elseif os(macOS)
+            Image(nsImage: platformImage)
         #endif
     }
 }

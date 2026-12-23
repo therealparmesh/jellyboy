@@ -5,8 +5,8 @@
 - App Store name: jellyboy
 - On-device name: jellyboy
 - Bundle ID: `com.parmesh.jellyboy`
-- Version: 1.0.5
-- Build: 13
+- Version: 1.0.6
+- Build: 14
 - Primary category: Entertainment
 - Subtitle: Media from your server
 
@@ -33,8 +33,8 @@ Features include:
 - Jellyfin watch progress, resume, and Next Up episodes
 - Authenticated artwork and thumbnails
 - Downloads with selectable quality, audio, and subtitles
-- AirPlay on compatible native streams
-- Background audio and system media controls
+- In-app AirPlay picker on compatible native streams (iOS and iPadOS)
+- Background audio and system media controls (iOS and iPadOS)
 - Red and blue version color palettes
 
 A Jellyfin server and account are required for personal media. jellyboy does not provide, host, or sell media.
@@ -43,7 +43,7 @@ jellyboy is an independent project and is not affiliated with, endorsed by, or m
 
 ## What's new
 
-Adds a daily Live TV guide and server-synced favorites for movies, shows, episodes, music, and channels. Improves playback startup and closing, audio and subtitle selection, account switching, library loading, and offline download handling.
+Improves playback reliability and macOS polish: fixes VLC external subtitle loading and macOS VLC subtitle switching, preserves resume position across buffering, fallbacks, and retries, and detects mid-stream failures with clean teardown. Refines poster framing and responsive detail layouts, polishes macOS menus, buttons, and keyboard shortcuts (including ⌘R library item refresh), and improves Live TV guide stability.
 
 ## Keywords
 

@@ -104,77 +104,17 @@ struct PixelCompactButtonStyle: ButtonStyle {
 struct PixelFrame: View {
     @Environment(GameBoyTheme.self) private var theme
 
-    private static let topLeft = [
-        "........", ".#######", ".#......", ".#.#####", ".#.#....", ".#.#....", ".#.#....", ".#.#....",
-    ]
-    private static let top = [
-        "........", "########", "........", "########", "........", "........", "........", "........",
-    ]
-    private static let topRight = [
-        "........", "#######.", "......#.", "#####.#.", "....#.#.", "....#.#.", "....#.#.", "....#.#.",
-    ]
-    private static let left = [
-        ".#.#....", ".#.#....", ".#.#....", ".#.#....", ".#.#....", ".#.#....", ".#.#....", ".#.#....",
-    ]
-    private static let right = [
-        "....#.#.", "....#.#.", "....#.#.", "....#.#.", "....#.#.", "....#.#.", "....#.#.", "....#.#.",
-    ]
-    private static let bottom = [
-        "........", "........", "........", "........", "########", "........", "########", "........",
-    ]
-    private static let bottomLeft = [
-        ".#.#....", ".#.#....", ".#.#....", ".#.#....", ".#.#####", ".#......", ".#######", "........",
-    ]
-    private static let bottomRight = [
-        "....#.#.", "....#.#.", "....#.#.", "....#.#.", "#####.#.", "......#.", "#######.", "........",
-    ]
-
     var body: some View {
-        Canvas(opaque: false, rendersAsynchronously: true) { context, size in
-            let tileSize: CGFloat = 8
-            draw(Self.topLeft, at: .zero, in: &context)
-            draw(Self.topRight, at: CGPoint(x: size.width - tileSize, y: 0), in: &context)
-            draw(Self.bottomLeft, at: CGPoint(x: 0, y: size.height - tileSize), in: &context)
-            draw(
-                Self.bottomRight,
-                at: CGPoint(x: size.width - tileSize, y: size.height - tileSize),
-                in: &context
-            )
-
-            var horizontalPosition = tileSize
-            while horizontalPosition < size.width - tileSize {
-                draw(Self.top, at: CGPoint(x: horizontalPosition, y: 0), in: &context)
-                draw(Self.bottom, at: CGPoint(x: horizontalPosition, y: size.height - tileSize), in: &context)
-                horizontalPosition += tileSize
-            }
-
-            var verticalPosition = tileSize
-            while verticalPosition < size.height - tileSize {
-                draw(Self.left, at: CGPoint(x: 0, y: verticalPosition), in: &context)
-                draw(Self.right, at: CGPoint(x: size.width - tileSize, y: verticalPosition), in: &context)
-                verticalPosition += tileSize
-            }
+        ZStack {
+            Rectangle()
+                .strokeBorder(theme.ink, lineWidth: 1)
+                .padding(1)
+            Rectangle()
+                .strokeBorder(theme.ink, lineWidth: 1)
+                .padding(3)
         }
         .allowsHitTesting(false)
         .accessibilityHidden(true)
-    }
-
-    private func draw(
-        _ pattern: [String],
-        at origin: CGPoint,
-        in context: inout GraphicsContext
-    ) {
-        for (row, line) in pattern.enumerated() {
-            for (column, value) in line.enumerated() where value == "#" {
-                let rectangle = CGRect(
-                    x: origin.x + CGFloat(column),
-                    y: origin.y + CGFloat(row),
-                    width: 1,
-                    height: 1
-                )
-                context.fill(Path(rectangle), with: .color(theme.ink))
-            }
-        }
     }
 }
 
@@ -244,8 +184,9 @@ struct PixelProgressBar: View {
 struct PixelStateView: View {
     @Environment(GameBoyTheme.self) private var theme
     let title: String
-    let detail: String
+    var detail: String? = nil
     var showsProgress = false
+    var showsMark = true
     var actionTitle: String?
     var action: (() -> Void)?
 
@@ -255,15 +196,18 @@ struct PixelStateView: View {
                 Text("...")
                     .font(.pixel(.title))
                     .accessibilityLabel("Loading")
-            } else {
+            } else if showsMark {
                 JellyboyMark().frame(width: 64, height: 64)
             }
             Text(title)
                 .font(.pixel(.headline))
-            Text(detail)
-                .font(.pixel(.caption))
                 .multilineTextAlignment(.center)
-                .foregroundStyle(theme.accent)
+            if let detail {
+                Text(detail)
+                    .font(.pixel(.caption))
+                    .multilineTextAlignment(.center)
+                    .foregroundStyle(theme.accent)
+            }
             if let actionTitle, let action {
                 Button(actionTitle, action: action)
                     .buttonStyle(PixelButtonStyle(fillsWidth: false))

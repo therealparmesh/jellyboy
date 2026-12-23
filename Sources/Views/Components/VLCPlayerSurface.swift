@@ -5,6 +5,7 @@ import SwiftUI
 
     struct VLCPlayerSurface: UIViewRepresentable {
         let coordinator: PlaybackCoordinator
+        let playerGeneration: Int
         let fillsScreen: Bool
 
         func makeUIView(context: Context) -> UIView {
@@ -25,6 +26,7 @@ import SwiftUI
 
     struct VLCPlayerSurface: NSViewRepresentable {
         let coordinator: PlaybackCoordinator
+        let playerGeneration: Int
         let fillsScreen: Bool
 
         func makeNSView(context: Context) -> NSView {

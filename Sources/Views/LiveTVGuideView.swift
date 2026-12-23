@@ -3,7 +3,7 @@ import SwiftUI
 struct LiveTVGuideView: View {
     private enum LoadState {
         case loading
-        case loaded([LiveTVProgram])
+        case loaded([LiveTVProgram], date: Date)
         case failed(String)
     }
 
@@ -50,14 +50,24 @@ struct LiveTVGuideView: View {
         .foregroundStyle(theme.ink)
         .task(id: "\(date)-\(reload)-\(scenePhase)") {
             guard scenePhase == .active else { return }
-            state = .loading
+            let preservesLoaded =
+                if case .loaded(let programs, let loadedDate) = state {
+                    !programs.isEmpty && Calendar.current.isDate(loadedDate, inSameDayAs: date)
+                } else {
+                    false
+                }
+            if !preservesLoaded {
+                state = .loading
+            }
             do {
                 let programs = try await store.programs(for: channel, on: date)
                 try Task.checkCancellation()
-                state = .loaded(programs)
+                state = .loaded(programs, date: date)
             } catch {
                 guard !Task.isCancelled else { return }
-                state = .failed(error.localizedDescription)
+                if !preservesLoaded {
+                    state = .failed(error.localizedDescription)
+                }
             }
         }
     }
@@ -71,7 +81,7 @@ struct LiveTVGuideView: View {
             PixelStateView(title: "GUIDE COULDN'T LOAD", detail: message, actionTitle: "TRY AGAIN") {
                 reload &+= 1
             }
-        case .loaded(let programs):
+        case .loaded(let programs, _):
             TimelineView(.periodic(from: .now, by: 60)) { context in
                 let visible = programs.filter {
                     !Calendar.current.isDateInToday(date) || ($0.end ?? .distantFuture) > context.date

@@ -78,10 +78,18 @@ struct DownloadOptionsView: View {
     private var content: some View {
         switch state {
         case .loading:
-            PixelDownloadState(title: "LOADING DOWNLOAD OPTIONS...", showsProgress: true)
+            PixelStateView(
+                title: "LOADING DOWNLOAD OPTIONS...",
+                showsProgress: true,
+                showsMark: false
+            )
 
         case .failed(let message):
-            PixelDownloadState(title: message, actionTitle: "TRY AGAIN") {
+            PixelStateView(
+                title: message,
+                showsMark: false,
+                actionTitle: "TRY AGAIN"
+            ) {
                 reload &+= 1
             }
 
@@ -232,32 +240,5 @@ struct DownloadOptionsView: View {
             subtitleStreamIndex = Int(id)
         }
         activeChoice = nil
-    }
-}
-
-private struct PixelDownloadState: View {
-    @Environment(GameBoyTheme.self) private var theme
-    let title: String
-    var showsProgress = false
-    var actionTitle: String?
-    var action: (() -> Void)?
-
-    var body: some View {
-        VStack(spacing: 14) {
-            if showsProgress {
-                Text("...")
-                    .accessibilityLabel("Loading")
-            }
-            Text(title)
-                .font(.pixel(.callout))
-                .multilineTextAlignment(.center)
-            if let actionTitle, let action {
-                Button(actionTitle, action: action)
-                    .buttonStyle(PixelButtonStyle(fillsWidth: false))
-            }
-        }
-        .foregroundStyle(theme.ink)
-        .frame(maxWidth: .infinity)
-        .pixelPanel()
     }
 }

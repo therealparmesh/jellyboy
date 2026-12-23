@@ -20,7 +20,7 @@ struct MediaApplication: App {
         .commands {
             CommandMenu("Library") {
                 Button("Reload Libraries") {
-                    Task { await store.loadLibraries(force: true) }
+                    Task { await store.reloadLibraries() }
                 }
                 .keyboardShortcut("r", modifiers: .command)
                 .disabled(!store.isConnected)

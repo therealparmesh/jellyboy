@@ -70,6 +70,7 @@ struct PixelChoiceMenu: View {
                     Spacer()
                     Button("BACK", action: onDismiss)
                         .buttonStyle(PixelCompactButtonStyle())
+                        .keyboardShortcut(.cancelAction)
                         .accessibilityLabel("Close menu")
                 }
 

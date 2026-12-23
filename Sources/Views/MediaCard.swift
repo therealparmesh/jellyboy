@@ -10,14 +10,11 @@ struct MediaCard: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            GeometryReader { proxy in
-                PosterImage(
-                    item: item,
-                    request: offlineDownload == nil ? store.imageRequest(for: item) : nil,
-                    localURL: offlineDownload.flatMap(store.downloads.posterURL)
-                )
-                .frame(width: proxy.size.width, height: proxy.size.height)
-            }
+            PosterImage(
+                item: item,
+                request: offlineDownload == nil ? store.imageRequest(for: item) : nil,
+                localURL: offlineDownload.flatMap(store.downloads.posterURL)
+            )
             .aspectRatio(2.0 / 3.0, contentMode: .fit)
             .overlay(alignment: .top) {
                 HStack(alignment: .top, spacing: 6) {

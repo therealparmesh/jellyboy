@@ -22,6 +22,9 @@ struct DownloadActionMenu: View {
                 .contentShape(Rectangle())
         }
         .menuIndicator(.hidden)
+        #if os(macOS)
+            .menuStyle(.borderlessButton)
+        #endif
         .accessibilityLabel("More options for \(item.name)")
         .accessibilityValue(accessibilityValue)
         .accessibilityIdentifier("download.actions.\(item.id)")

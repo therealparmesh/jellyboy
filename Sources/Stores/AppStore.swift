@@ -9,14 +9,8 @@ struct RecentServerHistory {
             let right = URLComponents(string: rhs)
         else { return false }
 
-        return left.scheme?.lowercased() == right.scheme?.lowercased()
-            && left.host?.lowercased() == right.host?.lowercased()
-            && effectivePort(for: left) == effectivePort(for: right)
+        return left.hasSameOrigin(as: right)
             && left.percentEncodedPath == right.percentEncodedPath
-    }
-
-    private static func effectivePort(for components: URLComponents) -> Int? {
-        components.port ?? (components.scheme?.lowercased() == "https" ? 443 : 80)
     }
 
     static func sanitized(_ values: [String]) -> [String] {
@@ -206,6 +200,31 @@ final class AppStore {
             libraryState = .failed(
                 (error as? LocalizedError)?.errorDescription ?? "LIBRARY LOAD FAILED."
             )
+        }
+    }
+
+    func reloadLibraries() async {
+        guard let session else { return }
+        let loadedLibraryIDs = Set(libraryItems.keys).union(
+            libraryItemStates.compactMap { $0.value == .idle ? nil : $0.key }
+        )
+        let shouldReloadLiveTV = liveTVState != .idle
+
+        await loadLibraries(force: true)
+        guard self.session == session, !session.isDemo, libraryState == .loaded else { return }
+
+        let librariesToReload = libraries.filter { loadedLibraryIDs.contains($0.id) }
+        await withTaskGroup(of: Void.self) { group in
+            for library in librariesToReload {
+                group.addTask {
+                    await self.loadItems(in: library, force: true)
+                }
+            }
+            if shouldReloadLiveTV {
+                group.addTask {
+                    await self.loadLiveTV(force: true)
+                }
+            }
         }
     }
 

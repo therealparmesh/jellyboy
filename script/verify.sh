@@ -66,7 +66,7 @@ if git grep -in "$legacy_name" -- .; then
   exit 1
 fi
 
-oxfmt --check README.md 'Design/**/*.md' 'docs/**/*.md' 'distribution/**/*.md'
+oxfmt --check README.md THIRD_PARTY_NOTICES.md 'Design/**/*.md' 'docs/**/*.md' 'distribution/**/*.md' 'Tests/jellyboyTests/Fixtures/README.md'
 swift format lint --strict --recursive Sources Tests
 swiftlint lint --strict --config .swiftlint.yml
 

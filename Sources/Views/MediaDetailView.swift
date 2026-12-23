@@ -28,7 +28,7 @@ struct MediaDetailView: View {
                                 poster
                                     .frame(width: 220)
                                 facts
-                                    .frame(maxWidth: .infinity, alignment: .leading)
+                                    .frame(minWidth: 320, idealWidth: 320, maxWidth: .infinity, alignment: .leading)
                             }
 
                             VStack(alignment: .leading, spacing: 18) {

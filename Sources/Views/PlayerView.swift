@@ -97,6 +97,11 @@ struct PlayerView: View {
         }
         .onChange(of: activeSelector) { _, _ in lastInteraction = .now }
         .onChange(of: showsAirPlayPicker) { _, _ in lastInteraction = .now }
+        .onChange(of: coordinator.activeEngine) { _, engine in
+            if engine != .native {
+                showsAirPlayPicker = false
+            }
+        }
         .onChange(of: coordinator.isPlaying) { _, _ in lastInteraction = .now }
         .onChange(of: scenePhase) { _, _ in lastInteraction = .now }
         .onDisappear {
@@ -134,8 +139,12 @@ struct PlayerView: View {
                         .ignoresSafeArea()
                 }
             case .vlc:
-                VLCPlayerSurface(coordinator: coordinator, fillsScreen: fillsScreen)
-                    .ignoresSafeArea()
+                VLCPlayerSurface(
+                    coordinator: coordinator,
+                    playerGeneration: coordinator.vlcGeneration,
+                    fillsScreen: fillsScreen
+                )
+                .ignoresSafeArea()
             case nil:
                 EmptyView()
             }
@@ -219,7 +228,7 @@ struct PlayerView: View {
                     .overlay { PixelFrame() }
                 }
                 .buttonStyle(.plain)
-                .keyboardShortcut("f", modifiers: [])
+                .keyboardShortcut(activeSelector == nil ? KeyboardShortcut("f", modifiers: []) : nil)
                 .accessibilityLabel(fillsScreen ? "Fit to screen" : "Fill screen")
                 .accessibilityHint(
                     fillsScreen
@@ -239,7 +248,7 @@ struct PlayerView: View {
                     .overlay { PixelFrame() }
             }
             .buttonStyle(.plain)
-            .keyboardShortcut(.cancelAction)
+            .keyboardShortcut(activeSelector == nil ? .cancelAction : nil)
             .accessibilityLabel("Close player")
             .accessibilityIdentifier("player.close")
         }
@@ -256,7 +265,7 @@ struct PlayerView: View {
                 playerButton(coordinator.isPlaying ? "PAUSE" : "PLAY") {
                     coordinator.togglePlayPause()
                 }
-                .keyboardShortcut(.space, modifiers: [])
+                .keyboardShortcut(activeSelector == nil ? KeyboardShortcut(.space, modifiers: []) : nil)
                 if !coordinator.isLive {
                     playerButton("+10", accessibilityLabel: "Forward 10 seconds") {
                         coordinator.skip(seconds: 10)

@@ -2,7 +2,7 @@
 
 ## What's new
 
-Build 13 adds a daily Live TV guide and server-synced favorites for movies, shows, episodes, music, and channels. It improves playback startup and closing, respects the server's preferred audio and subtitle tracks, handles account changes and cancelled library loads safely, and removes sensitive network details from existing download records without deleting downloaded media.
+Build 14 improves playback reliability and macOS polish. It fixes VLC external subtitle loading and macOS VLC subtitle switching, preserves resume position during buffering, fallbacks, and retries, and detects mid-stream failures with clean player teardown. It also refines poster framing and responsive detail layouts, polishes macOS menus, buttons, and keyboard controls (including ⌘R library item refresh), and improves Live TV guide stability.
 
 ## What to test
 
@@ -26,6 +26,12 @@ Build 13 adds a daily Live TV guide and server-synced favorites for movies, show
 - Add and remove favorites on movies, shows, episodes, music, and channels; verify the changes in another Jellyfin client and test Favorites Only
 - Background the app while a library is loading, return, and confirm it can finish loading without a forced refresh
 - Stop and reopen a movie or episode after passing the server's minimum-resume threshold; verify Jellyfin and jellyboy show the saved position and the series page updates Next Up
+- Test external subtitles in VLC and switch subtitles on macOS during VLC playback
+- Verify resume position is preserved across buffering, engine fallbacks, and playback retries
+- Trigger a mid-stream network interruption or playback error and confirm clean failure detection and player teardown
+- Check poster framing and responsive detail layouts across iPhone, iPad, and macOS window sizes
+- On macOS, test menus, buttons, keyboard shortcuts, and pressing ⌘R to refresh library items
+- Open and switch dates in the Live TV guide repeatedly to verify guide stability
 - Check both Red and Blue palettes
 - Check iPhone and iPad layouts in portrait and landscape with large text and VoiceOver
 

@@ -96,30 +96,6 @@ final class JellyfinClientTests: XCTestCase {
         XCTAssertNil(defaults.stringArray(forKey: "jellyboy.recent-servers"))
     }
 
-    @MainActor
-    func testLoadedEmptyLiveTVLibraryIsNotReloaded() async {
-        let rootURL = FileManager.default.temporaryDirectory
-            .appendingPathComponent("jellyboy-live-tv-tests-\(UUID().uuidString)", isDirectory: true)
-        defer { try? FileManager.default.removeItem(at: rootURL) }
-        let store = AppStore(
-            restoreSession: false,
-            downloads: OfflineDownloadStore(rootURL: rootURL)
-        )
-        store.session = JellyfinSession(
-            serverURL: "",
-            userID: "user",
-            username: "Viewer",
-            accessToken: "token",
-            deviceID: "device",
-            isDemo: false
-        )
-        store.liveTVState = .loaded
-
-        await store.loadLiveTV()
-
-        XCTAssertEqual(store.liveTVState, .loaded)
-    }
-
     func testEndpointPreservesJellyfinBasePath() throws {
         let baseURL = try JellyfinClient.normalizeServer("https://media.example/jellyfin/")
         let client = JellyfinClient(baseURL: baseURL, deviceID: "test-device")
@@ -137,6 +113,19 @@ final class JellyfinClientTests: XCTestCase {
 
         XCTAssertEqual(resolvedURL.absoluteString, "https://media.example/jellyfin")
         XCTAssertEqual(JellyfinURLProtocolStub.lastRequest?.url?.path, "/System/Info/Public")
+    }
+
+    func testServerDiscoveryThrowsDecodingErrorOnNonJellyfinJSON() async throws {
+        let client = makeStubbedClient(returning: #"{"status":"ok"}"#)
+
+        do {
+            _ = try await client.resolvedServerURL()
+            XCTFail("Expected non-Jellyfin HTTP 200 JSON to fail with JellyfinError.decoding")
+        } catch JellyfinError.decoding {
+            return
+        } catch {
+            XCTFail("Unexpected error: \(error)")
+        }
     }
 
     func testPlaybackRequestAdvertisesDirectPlayAndTranscodeFallback() throws {
@@ -159,8 +148,38 @@ final class JellyfinClientTests: XCTestCase {
         XCTAssertEqual(object["MaxStreamingBitrate"] as? Int, 10_000_000)
         let directPlayProfile = try XCTUnwrap((profile["DirectPlayProfiles"] as? [[String: Any]])?.first)
         XCTAssertNil(directPlayProfile["Container"])
-        XCTAssertFalse((profile["TranscodingProfiles"] as? [[String: Any]] ?? []).isEmpty)
-        XCTAssertFalse((profile["CodecProfiles"] as? [[String: Any]] ?? []).isEmpty)
+        let transcodingProfiles = try XCTUnwrap(profile["TranscodingProfiles"] as? [[String: Any]])
+        XCTAssertTrue(
+            transcodingProfiles.contains {
+                $0["Type"] as? String == "Video"
+                    && $0["Container"] as? String == "mp4"
+                    && $0["Protocol"] as? String == "hls"
+                    && $0["VideoCodec"] as? String == "h264"
+                    && $0["AudioCodec"] as? String == "aac"
+            }
+        )
+        XCTAssertTrue(
+            transcodingProfiles.contains {
+                $0["Type"] as? String == "Audio"
+                    && $0["Container"] as? String == "mp3"
+                    && $0["Protocol"] as? String == "http"
+            }
+        )
+        let codecProfiles = try XCTUnwrap(profile["CodecProfiles"] as? [[String: Any]])
+        XCTAssertTrue(
+            codecProfiles.contains {
+                $0["Type"] as? String == "Video"
+                    && $0["Codec"] as? String == "h264"
+                    && !(($0["Conditions"] as? [[String: Any]]) ?? []).isEmpty
+            }
+        )
+        XCTAssertTrue(
+            codecProfiles.contains {
+                $0["Type"] as? String == "Video"
+                    && $0["Codec"] as? String == "hevc"
+                    && !(($0["Conditions"] as? [[String: Any]]) ?? []).isEmpty
+            }
+        )
         let subtitleProfiles = profile["SubtitleProfiles"] as? [[String: Any]] ?? []
         XCTAssertTrue(
             subtitleProfiles.contains {
@@ -743,6 +762,7 @@ extension JellyfinClientTests {
     ) -> JellyfinClient {
         let configuration = URLSessionConfiguration.ephemeral
         configuration.protocolClasses = [JellyfinURLProtocolStub.self]
+        JellyfinURLProtocolStub.reset()
         JellyfinURLProtocolStub.responseData = Data(response.utf8)
         addTeardownBlock { JellyfinURLProtocolStub.reset() }
 
@@ -752,65 +772,5 @@ extension JellyfinClientTests {
             deviceID: "device",
             urlSession: URLSession(configuration: configuration)
         )
-    }
-}
-
-final class JellyfinURLProtocolStub: URLProtocol {
-    nonisolated(unsafe) static var responseData = Data()
-    nonisolated(unsafe) static var responseURL: URL?
-    nonisolated(unsafe) static var lastRequest: URLRequest?
-    nonisolated(unsafe) static var lastRequestBody: Data?
-    nonisolated(unsafe) static var responseHandler: ((URLRequest) async throws -> (Int, Data))?
-    private var loadingTask: Task<Void, Never>?
-
-    static func reset() {
-        responseData = Data()
-        responseURL = nil
-        lastRequest = nil
-        lastRequestBody = nil
-        responseHandler = nil
-    }
-
-    override class func canInit(with request: URLRequest) -> Bool { true }
-    override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
-
-    override func startLoading() {
-        Self.lastRequest = request
-        Self.lastRequestBody = request.httpBody ?? request.httpBodyStream.flatMap(Self.read)
-        let handler = Self.responseHandler
-        let data = Self.responseData
-        let url = Self.responseURL ?? request.url!
-        loadingTask = Task {
-            do {
-                let (status, body) = try await handler?(request) ?? (200, data)
-                try Task.checkCancellation()
-                let response = HTTPURLResponse(
-                    url: url, statusCode: status, httpVersion: "HTTP/1.1",
-                    headerFields: ["Content-Type": "application/json"]
-                )!
-                client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
-                client?.urlProtocol(self, didLoad: body)
-                client?.urlProtocolDidFinishLoading(self)
-            } catch {
-                guard !Task.isCancelled else { return }
-                client?.urlProtocol(self, didFailWithError: error)
-            }
-        }
-    }
-
-    override func stopLoading() { loadingTask?.cancel() }
-
-    private static func read(_ stream: InputStream) -> Data? {
-        stream.open()
-        defer { stream.close() }
-        var data = Data()
-        var buffer = [UInt8](repeating: 0, count: 4_096)
-        while stream.hasBytesAvailable {
-            let count = stream.read(&buffer, maxLength: buffer.count)
-            guard count >= 0 else { return nil }
-            if count == 0 { break }
-            data.append(contentsOf: buffer.prefix(count))
-        }
-        return data
     }
 }

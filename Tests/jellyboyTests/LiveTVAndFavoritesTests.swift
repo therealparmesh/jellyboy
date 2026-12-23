@@ -1,4 +1,5 @@
 import XCTest
+import os
 
 @testable import jellyboy
 
@@ -251,8 +252,11 @@ final class LibraryStoreTests: XCTestCase {
                 .utf8)
         await store.loadLiveTV()
         let channel = try XCTUnwrap(store.liveTVChannels.first)
+        let requestedPaths = OSAllocatedUnfairLock(initialState: [String]())
         JellyfinURLProtocolStub.responseHandler = { request in
-            XCTAssertEqual(request.url?.path, "/Sessions/Playing/Stopped")
+            if let path = request.url?.path {
+                requestedPaths.withLock { $0.append(path) }
+            }
             return (204, Data())
         }
 
@@ -261,8 +265,85 @@ final class LibraryStoreTests: XCTestCase {
                 itemID: channel.id, mediaSourceID: "source", positionTicks: 230_000_000,
                 liveStreamID: "live", playSessionID: "session", failed: false
             ))
+        XCTAssertEqual(requestedPaths.withLock { $0 }, ["/Sessions/Playing/Stopped"])
         XCTAssertEqual(store.liveTVChannels.first, channel)
         XCTAssertEqual(store.playbackRevision, 0)
+    }
+
+    @MainActor
+    func testLoadedEmptyLiveTVLibraryIsNotReloaded() async throws {
+        let store = try makeStore()
+        store.liveTVState = .loaded
+        let requestCount = OSAllocatedUnfairLock(initialState: 0)
+        JellyfinURLProtocolStub.responseHandler = { _ in
+            requestCount.withLock { $0 += 1 }
+            return (200, Data(#"{"Items":[]}"#.utf8))
+        }
+
+        await store.loadLiveTV()
+
+        XCTAssertEqual(requestCount.withLock { $0 }, 0)
+        XCTAssertEqual(store.liveTVState, .loaded)
+    }
+
+    @MainActor
+    func testReloadLibrariesRefreshesAlreadyLoadedLibrariesAndLiveTV() async throws {
+        let store = try makeStore()
+        let movies = MediaLibrary(id: "movies", name: "Movies", collectionType: "movies")
+        let shows = MediaLibrary(id: "shows", name: "TV Shows", collectionType: "tvshows")
+        store.libraries = [movies, shows]
+
+        JellyfinURLProtocolStub.responseData = Data(
+            #"{"Items":[{"Id":"movie-1","Name":"Old Movie","Type":"Movie"}]}"#.utf8
+        )
+        await store.loadItems(in: movies)
+        XCTAssertEqual(store.items(in: movies).map(\.name), ["Old Movie"])
+        XCTAssertEqual(store.state(for: shows), .idle)
+
+        JellyfinURLProtocolStub.responseData = Data(
+            #"{"Items":[{"Id":"channel-1","Name":"Old Channel","Type":"TvChannel"}]}"#.utf8
+        )
+        await store.loadLiveTV()
+        XCTAssertEqual(store.liveTVChannels.map(\.name), ["Old Channel"])
+
+        let requestedParentIDs = OSAllocatedUnfairLock(initialState: [String]())
+        JellyfinURLProtocolStub.responseHandler = { request in
+            switch request.url?.path {
+            case "/Users/viewer/Views":
+                return (
+                    200,
+                    Data(
+                        #"{"Items":[{"Id":"movies","Name":"Movies","CollectionType":"movies"},{"Id":"shows","Name":"TV Shows","CollectionType":"tvshows"}]}"#
+                            .utf8
+                    )
+                )
+            case "/Items":
+                let parentID =
+                    URLComponents(url: request.url!, resolvingAgainstBaseURL: false)?
+                    .queryItems?.first(where: { $0.name == "parentId" })?.value ?? ""
+                requestedParentIDs.withLock { $0.append(parentID) }
+                return (
+                    200,
+                    Data(#"{"Items":[{"Id":"movie-2","Name":"New Movie","Type":"Movie"}]}"#.utf8)
+                )
+            case "/LiveTv/Channels":
+                return (
+                    200,
+                    Data(#"{"Items":[{"Id":"channel-2","Name":"New Channel","Type":"TvChannel"}]}"#.utf8)
+                )
+            default:
+                XCTFail("Unexpected request path: \(request.url?.path ?? "<nil>")")
+                return (404, Data())
+            }
+        }
+
+        await store.reloadLibraries()
+
+        XCTAssertEqual(store.libraryState, .loaded)
+        XCTAssertEqual(requestedParentIDs.withLock { $0 }, ["movies"])
+        XCTAssertEqual(store.items(in: movies).map(\.name), ["New Movie"])
+        XCTAssertEqual(store.state(for: shows), .idle)
+        XCTAssertEqual(store.liveTVChannels.map(\.name), ["New Channel"])
     }
 
     @MainActor
@@ -379,17 +460,142 @@ final class LibraryStoreTests: XCTestCase {
 }
 
 private actor ResponseGate {
-    private var continuation: CheckedContinuation<Void, Never>?
+    private var waiters: [UUID: CheckedContinuation<Void, Never>] = [:]
     private var isOpen = false
 
     func wait() async {
-        guard !isOpen else { return }
-        await withCheckedContinuation { continuation = $0 }
+        guard !isOpen, !Task.isCancelled else { return }
+        let id = UUID()
+        await withTaskCancellationHandler {
+            await withCheckedContinuation { continuation in
+                if isOpen || Task.isCancelled {
+                    continuation.resume()
+                } else {
+                    waiters[id] = continuation
+                }
+            }
+        } onCancel: {
+            Task { await self.cancelWaiter(id: id) }
+        }
     }
 
     func open() {
         isOpen = true
-        continuation?.resume()
-        continuation = nil
+        let pending = waiters.values
+        waiters.removeAll()
+        for continuation in pending {
+            continuation.resume()
+        }
+    }
+
+    private func cancelWaiter(id: UUID) {
+        waiters.removeValue(forKey: id)?.resume()
+    }
+}
+
+final class JellyfinURLProtocolStub: URLProtocol {
+    typealias ResponseHandler = (URLRequest) async throws -> (Int, Data)
+
+    private struct State: @unchecked Sendable {
+        var responseData = Data()
+        var responseURL: URL?
+        var lastRequest: URLRequest?
+        var lastRequestBody: Data?
+        var responseHandler: ResponseHandler?
+    }
+
+    private static let state = OSAllocatedUnfairLock(initialState: State())
+
+    static var responseData: Data {
+        get { state.withLock { $0.responseData } }
+        set { state.withLock { $0.responseData = newValue } }
+    }
+
+    static var responseURL: URL? {
+        get { state.withLock { $0.responseURL } }
+        set { state.withLock { $0.responseURL = newValue } }
+    }
+
+    static var lastRequest: URLRequest? {
+        get { state.withLock { $0.lastRequest } }
+        set { state.withLock { $0.lastRequest = newValue } }
+    }
+
+    static var lastRequestBody: Data? {
+        get { state.withLock { $0.lastRequestBody } }
+        set { state.withLock { $0.lastRequestBody = newValue } }
+    }
+
+    static var responseHandler: ResponseHandler? {
+        get { state.withLock { $0.responseHandler } }
+        set { state.withLock { $0.responseHandler = newValue } }
+    }
+
+    private let loadingTask = OSAllocatedUnfairLock<Task<Void, Never>?>(initialState: nil)
+
+    static func reset() {
+        state.withLock { $0 = State() }
+    }
+
+    override class func canInit(with request: URLRequest) -> Bool { true }
+    override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
+
+    override func startLoading() {
+        let request = self.request
+        let body = request.httpBody ?? request.httpBodyStream.flatMap(Self.read)
+        let (handler, data, configuredURL) = Self.state.withLock { state in
+            state.lastRequest = request
+            state.lastRequestBody = body
+            return (state.responseHandler, state.responseData, state.responseURL)
+        }
+        guard let url = configuredURL ?? request.url else {
+            client?.urlProtocol(self, didFailWithError: URLError(.badURL))
+            return
+        }
+        let task = Task {
+            do {
+                let (status, responseBody) = try await handler?(request) ?? (200, data)
+                try Task.checkCancellation()
+                guard
+                    let response = HTTPURLResponse(
+                        url: url,
+                        statusCode: status,
+                        httpVersion: "HTTP/1.1",
+                        headerFields: ["Content-Type": "application/json"]
+                    )
+                else {
+                    client?.urlProtocol(self, didFailWithError: URLError(.badServerResponse))
+                    return
+                }
+                client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
+                client?.urlProtocol(self, didLoad: responseBody)
+                client?.urlProtocolDidFinishLoading(self)
+            } catch {
+                guard !Task.isCancelled else { return }
+                client?.urlProtocol(self, didFailWithError: error)
+            }
+        }
+        loadingTask.withLock { $0 = task }
+    }
+
+    override func stopLoading() {
+        loadingTask.withLock { task in
+            task?.cancel()
+            task = nil
+        }
+    }
+
+    private static func read(_ stream: InputStream) -> Data? {
+        stream.open()
+        defer { stream.close() }
+        var data = Data()
+        var buffer = [UInt8](repeating: 0, count: 4_096)
+        while stream.hasBytesAvailable {
+            let count = stream.read(&buffer, maxLength: buffer.count)
+            guard count >= 0 else { return nil }
+            if count == 0 { break }
+            data.append(contentsOf: buffer.prefix(count))
+        }
+        return data
     }
 }
